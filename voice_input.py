@@ -19,7 +19,7 @@ from PySide6.QtCore import QPoint, QTimer
 from PySide6.QtGui import QCursor, QIcon
 from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QSystemTrayIcon
 
-from audio_files import AUDIO_EXTENSIONS, FILTER, pcm_chunks
+from audio_files import AUDIO_EXTENSIONS, FILTER, DecodeStatus, pcm_chunks
 from desktop_ui import DARK, LIGHT, Launcher, Overlay, Settings, font
 from preferences import (
     THEMES, before_command, hotkey_label, load_settings, phrase_words, save_settings, save_transcript,
@@ -90,15 +90,17 @@ class WakeListener:
 
 
 def start_worker():
-    bundled_node = ROOT / "runtime" / "node.exe"
+    payload = Path(os.environ["VOICEINPUT_PAYLOAD"]) if "VOICEINPUT_PAYLOAD" in os.environ else ROOT
+    bundled_node = payload / "runtime" / "node.exe"
     node = str(bundled_node) if bundled_node.is_file() else shutil.which("node.exe")
     if not node:
         raise RuntimeError("Локальный движок Node.js недоступен.")
-    if not (ROOT / "assets" / "en-ru-uk.tzf.gz").is_file():
+    assets = payload / "assets"
+    if not (assets / "en-ru-uk.tzf.gz").is_file():
         raise RuntimeError("Файлы модели отсутствуют. Проверьте папку assets.")
     script = Path(__file__).resolve().with_name("tinyasr-worker.cjs")
     return subprocess.Popen(
-        [node, str(script), str(ROOT / "assets")],
+        [node, str(script), str(assets)],
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
         text=True, encoding="utf-8", creationflags=subprocess.CREATE_NO_WINDOW,
     )
@@ -159,6 +161,7 @@ class AudioFileJob:
         self.events = events
         self.cancelled = Event()
         self.worker = None
+        self.decode_status = DecodeStatus()
 
     def start(self):
         Thread(target=self.run, daemon=True).start()
@@ -173,11 +176,11 @@ class AudioFileJob:
         event = "audio_error"
         result = "Не удалось распознать аудиофайл."
         try:
-            with closing(pcm_chunks(self.path)) as chunks:
+            with closing(pcm_chunks(self.path, self.decode_status)) as chunks:
                 # Check that the selected file actually decodes before loading another model.
                 first = next(chunks, b"")
                 if not first:
-                    raise ValueError("Аудиофайл пуст.")
+                    raise ValueError("В файле нет читаемых аудиофрагментов.")
                 if self.cancelled.is_set():
                     return
                 with start_worker() as worker:
@@ -439,7 +442,7 @@ class Dictation:
             return
         self.audio_job = None
         if kind == "audio_done" and result:
-            self.finish_text(result, from_file=True)
+            self.finish_text(result, from_file=True, skipped_audio=bool(job.decode_status.skipped_packets))
         else:
             note = result if kind == "audio_error" else "В аудиофайле речь не обнаружена."
             self.set_state("idle", note)
@@ -722,7 +725,7 @@ class Dictation:
             text = self.before_stop if prefix is None else prefix
         self.finish_text(text)
 
-    def finish_text(self, text, *, from_file=False):
+    def finish_text(self, text, *, from_file=False, skipped_audio=False):
         self.preview = text
         if not text:
             self.set_state("idle", "Речь не обнаружена.")
@@ -737,7 +740,10 @@ class Dictation:
         except OSError:
             warning = " История не сохранена."
         if from_file:
-            self.set_state("idle", "Аудиофайл распознан. Кнопка копирует весь текст." + warning)
+            status = "Аудиофайл распознан. Кнопка копирует весь текст."
+            if skipped_audio:
+                status += " Нечитаемые фрагменты пропущены."
+            self.set_state("idle", status + warning)
         elif self.target is None:
             self.set_state("idle", "Текст готов." + warning)
             self.panel.dismiss.start(7000)

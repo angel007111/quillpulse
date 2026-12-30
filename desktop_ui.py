@@ -240,7 +240,8 @@ class Overlay(Surface):
         self.pinned = settings["panel_position"]
         self.text_size = settings["font_size"]
         self.scale = settings["panel_size"] / 100
-        self.setWindowOpacity(1 - settings["transparency"] / 100)
+        self.saved_opacity = 1 - settings["transparency"] / 100
+        self.setWindowOpacity(1.0 if self.isVisible() and self.underMouse() else self.saved_opacity)
         width = round(468 * self.scale)
         self.setFixedWidth(width)
         self.cancel.move(width - (55 if self.example else 100), 12)
@@ -275,7 +276,16 @@ class Overlay(Surface):
     def hideEvent(self, event):
         self.drag_origin = None
         self.setCursor(Qt.OpenHandCursor)
+        self.setWindowOpacity(self.saved_opacity)
         super().hideEvent(event)
+
+    def enterEvent(self, event):
+        self.setWindowOpacity(1.0)
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self.setWindowOpacity(self.saved_opacity)
+        super().leaveEvent(event)
 
     def move_inside(self, point):
         screen = QApplication.screenAt(point + self.rect().center()) or QApplication.screenAt(point)

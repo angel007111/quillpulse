@@ -1,0 +1,113 @@
+{
+  "common": [
+    {
+      "name": "TinyASR",
+      "url": "https://raw.githubusercontent.com/dkaraush/tinyasr/39021c5372df3d311c9968583c60331e03ab097b/web/tinyasr.wasm",
+      "sha256": "feaf674f85b66ff80243397f3c10f103d5eef92ffae277490601ea45af2eb0e7",
+      "target": "assets/tinyasr.wasm",
+      "kind": "file"
+    },
+    {
+      "name": "TinyASR SIMD",
+      "url": "https://raw.githubusercontent.com/dkaraush/tinyasr/39021c5372df3d311c9968583c60331e03ab097b/web/tinyasr-relaxed.wasm",
+      "sha256": "02f5b68c069a71596817992adfdfeb1657e979b39fdb9463c48ecbef7acf1e1d",
+      "target": "assets/tinyasr-relaxed.wasm",
+      "kind": "file"
+    },
+    {
+      "name": "Модель речи",
+      "url": "https://raw.githubusercontent.com/dkaraush/tinyasr/39021c5372df3d311c9968583c60331e03ab097b/models/en-ru-uk.tzf.gz",
+      "sha256": "5215d4e6c90b9c119f1267862d83833ba5b6ea9c28c5df4ebefe4265e26f2f53",
+      "target": "assets/en-ru-uk.tzf.gz",
+      "kind": "file"
+    },
+    {
+      "name": "Silero VAD",
+      "url": "https://raw.githubusercontent.com/dkaraush/tinyasr/39021c5372df3d311c9968583c60331e03ab097b/models/silero_vad.onnx.gz",
+      "sha256": "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13",
+      "target": "assets/silero_vad.onnx.gz",
+      "kind": "file"
+    },
+    {
+      "name": "Лицензия TinyASR",
+      "url": "https://raw.githubusercontent.com/dkaraush/tinyasr/39021c5372df3d311c9968583c60331e03ab097b/LICENSE",
+      "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+      "target": "assets/LICENSE",
+      "kind": "file"
+    }
+  ],
+  "x64": [
+    {
+      "name": "Python",
+      "url": "https://www.python.org/ftp/python/3.13.14/python-3.13.14-embed-amd64.zip",
+      "sha256": "90b4e5b9898b72d744650524bff92377c367f44bd5fbd09e3148656c080ad907",
+      "target": "python",
+      "kind": "zip"
+    },
+    {
+      "name": "Node.js",
+      "url": "https://nodejs.org/dist/v24.19.0/node-v24.19.0-win-x64.zip",
+      "sha256": "57f71ab3652e797d84acddc79c81cc9ff1c6ddb2a1974cdb83f00fee9bff4c73",
+      "target": "runtime",
+      "kind": "node"
+    },
+    {
+      "name": "PySide6",
+      "url": "https://files.pythonhosted.org/packages/a0/52/b558c79bc32310361a37d1e894c2251a3557daec380be5f6d2a9223e8ef3/pyside6_essentials-6.9.3-cp39-abi3-win_amd64.whl",
+      "sha256": "21f98077c135864473089e59a6a0bd828e64c6644b3dd7267b102da4a2ee8f21",
+      "target": "python/packages",
+      "kind": "zip"
+    },
+    {
+      "name": "Shiboken",
+      "url": "https://files.pythonhosted.org/packages/50/be/f6bb3fc89623dd01ac67cd6be357e585ea5081536b275008b6c8d6fa7c28/shiboken6-6.9.3-cp39-abi3-win_amd64.whl",
+      "sha256": "f1498176d2d5bcade7d662e1fc5143980fb008b6c78b966289d29a4ae86cd0c6",
+      "target": "python/packages",
+      "kind": "zip"
+    },
+    {
+      "name": "PyAV",
+      "url": "https://files.pythonhosted.org/packages/6b/d0/e684dc38aa450adc3734d3fd757d331728a90cb3e14812199ab874b7ed5d/av-19.1.0-cp312-abi3-win_amd64.whl",
+      "sha256": "08f65c244f6101d295d0562d7fccec842322c6835559054408d5a07a47b85bd7",
+      "target": "python/packages",
+      "kind": "zip"
+    }
+  ],
+  "arm64": [
+    {
+      "name": "Python",
+      "url": "https://www.python.org/ftp/python/3.13.14/python-3.13.14-embed-arm64.zip",
+      "sha256": "8b5bfc935a24b55c17410aa0b21016ebeee225c96addf008d1d3cd83ff52eb43",
+      "target": "python",
+      "kind": "zip"
+    },
+    {
+      "name": "Node.js",
+      "url": "https://nodejs.org/dist/v24.19.0/node-v24.19.0-win-arm64.zip",
+      "sha256": "8502f4a50b458d4cc38ed8f2001556c2cd239d464920f74017926ccb1e1c157f",
+      "target": "runtime",
+      "kind": "node"
+    },
+    {
+      "name": "PySide6",
+      "url": "https://files.pythonhosted.org/packages/d2/22/4ec828f6360e6e9bcd6fde2dec20fa4865fe1a77cb6bac6812f7d0aa55b3/pyside6_essentials-6.9.3-cp39-abi3-win_arm64.whl",
+      "sha256": "2e34081933e005686d79265cc04370a28fea3844ab63d432e493adcd4465070c",
+      "target": "python/packages",
+      "kind": "zip"
+    },
+    {
+      "name": "Shiboken",
+      "url": "https://files.pythonhosted.org/packages/c1/66/097a5f80ed1058071466c8c4fd72f94886851f6e03028f980ef0c42a7b54/shiboken6-6.9.3-cp39-abi3-win_arm64.whl",
+      "sha256": "0c87bcfd483a1980794e03cf5ec6b2061691a1b075f92b78edb0d13847139ecf",
+      "target": "python/packages",
+      "kind": "zip"
+    },
+    {
+      "name": "PyAV",
+      "url": "https://files.pythonhosted.org/packages/b4/0d/f4a415192aa27192659a546a09b756fd6e2bcc2c6231e416441aafadee95/av-19.1.0-cp312-abi3-win_arm64.whl",
+      "sha256": "021cf07707dc46d9ca5ad5827b9aaecb790e7ed700ac7d93e5bf29940569605c",
+      "target": "python/packages",
+      "kind": "zip"
+    }
+  ]
+}

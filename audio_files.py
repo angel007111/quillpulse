@@ -1,6 +1,9 @@
 """Read a local audio file as a stream of 16 kHz mono PCM."""
 
+from dataclasses import dataclass
+
 import av
+from av.error import InvalidDataError
 from av.stream import Disposition
 
 from windows_io import SAMPLE_RATE
@@ -15,7 +18,12 @@ def refuse_external_input(_name, _flags, _options):
     raise OSError("Аудиофайл ссылается на внешний источник.")
 
 
-def pcm_chunks(path):
+@dataclass
+class DecodeStatus:
+    skipped_packets: int = 0
+
+
+def pcm_chunks(path, status=None):
     if path.suffix.casefold() not in AUDIO_EXTENSIONS:
         raise ValueError("Выберите аудиофайл поддерживаемого формата.")
 
@@ -35,9 +43,17 @@ def pcm_chunks(path):
                 yield bytes(buffer[:CHUNK_SIZE])
                 del buffer[:CHUNK_SIZE]
 
-        for frame in container.decode(container.streams.audio[0]):
-            frame.pts = None
-            yield from append(resampler.resample(frame))
+        for packet in container.demux(container.streams.audio[0]):
+            try:
+                frames = packet.decode()
+            except InvalidDataError:
+                # MP3 and similar packetized formats can recover at the next packet.
+                if status is not None:
+                    status.skipped_packets += 1
+                continue
+            for frame in frames:
+                frame.pts = None
+                yield from append(resampler.resample(frame))
         yield from append(resampler.resample(None))
     if buffer:
         yield bytes(buffer)

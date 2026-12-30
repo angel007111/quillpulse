@@ -147,8 +147,9 @@ def startup_enabled():
 def set_startup(enabled):
     with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, RUN_KEY, access=winreg.KEY_SET_VALUE) as key:
         if enabled:
-            command = [sys.executable]
-            if not getattr(sys, "frozen", False):
+            launcher = os.environ.get("VOICEINPUT_LAUNCHER")
+            command = [launcher or sys.executable]
+            if not launcher and not getattr(sys, "frozen", False):
                 interpreter = Path(sys.executable).with_name("pythonw.exe")
                 if interpreter.is_file():
                     command[0] = str(interpreter)
