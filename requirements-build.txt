@@ -1,0 +1,2 @@
+PyInstaller==6.22.1
+PySide6-Essentials==6.9.3
