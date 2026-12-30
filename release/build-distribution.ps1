@@ -27,7 +27,7 @@ $references = @('/reference:System.IO.Compression.dll','/reference:System.IO.Com
 & $compiler /nologo /target:winexe /platform:anycpu /optimize+ /codepage:65001 @references "/win32icon:$icon" "/out:$launcher" $source
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-foreach ($name in 'audio_files.py','desktop_ui.py','localization.py','preferences.py','voice_input.py','windows_io.py','tinyasr-worker.cjs','README.md','README.ru.md') {
+foreach ($name in 'audio_files.py','desktop_ui.py','localization.py','preferences.py','voice_input.py','windows_io.py','tinyasr-worker.cjs','README.md','README.en.md') {
     Copy-Item -LiteralPath (Join-Path $root $name) -Destination $portable
 }
 Copy-Item -LiteralPath $icon -Destination $assets

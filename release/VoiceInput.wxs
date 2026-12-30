@@ -16,7 +16,7 @@
               <File Id="Launcher" Name="VoiceInput.exe" Source="$(var.Stage)\QuillPulse.exe" />
               <File Id="Manifest" Source="$(var.Stage)\dependencies.json" />
               <File Id="Readme" Source="$(var.Stage)\README.md" />
-              <File Id="ReadmeRussian" Source="$(var.Stage)\README.ru.md" />
+              <File Id="ReadmeEnglish" Source="$(var.Stage)\README.en.md" />
               <File Id="AudioFiles" Source="$(var.Stage)\audio_files.py" />
               <File Id="DesktopUi" Source="$(var.Stage)\desktop_ui.py" />
               <File Id="Localization" Source="$(var.Stage)\localization.py" />

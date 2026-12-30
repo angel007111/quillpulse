@@ -1,53 +1,90 @@
 # QuillPulse
 
-**English** · [Русский](README.ru.md)
+[English](README.en.md) · **Русский**
 
-[![Download QuillPulse for Windows](https://img.shields.io/github/v/release/angel007111/quillpulse?label=Windows%20Download&logo=github&style=for-the-badge)](https://github.com/angel007111/quillpulse/releases/latest)
+[![Скачать QuillPulse](https://img.shields.io/github/v/release/angel007111/quillpulse?label=Windows%20Download&logo=github&style=for-the-badge)](https://github.com/angel007111/quillpulse/releases/latest)
 
-QuillPulse is a free offline voice input app for Windows, based on TinyASR. Dictate into the active text field, or open a local audio file and copy its transcription. The interface and recognition language can be set independently to English or Russian.
+**Бесплатная офлайн-диктовка для Windows** на базе TinyASR. Приложение распознаёт речь с микрофона, показывает текст на плавающей панели и вставляет результат в активное поле. Обработка выполняется локально.
 
-## Download
+- Запуск и завершение диктовки горячей клавишей или голосом.
+- Распознавание аудиофайлов с панели и копирование полученного текста.
+- Плавающая панель «Неон» с предпросмотром текста и индикатором громкости.
+- Работа в трее, автозапуск, тема Windows и локальная история в UTF‑8.
 
-The [latest release](https://github.com/angel007111/quillpulse/releases/latest) contains these options.
+## Скачать и запустить
 
-| File | How to start |
-| --- | --- |
-| `*-Windows-Portable.zip` | Extract the whole folder somewhere writable. Double-click `QuillPulse.exe`. |
-| `*-Windows.msi` | Install for your Windows account. Open **QuillPulse** from the Start menu. |
+На [странице релизов](https://github.com/angel007111/quillpulse/releases) есть переносимый ZIP и установщик MSI. Оба варианта выбирают компоненты под процессор автоматически. Windows x64 подходит для 64-разрядных Intel и AMD. Нативный режим Windows ARM64 предусмотрен для компьютеров с процессорами Arm.
 
-Both packages select native dependencies for Windows x64 (Intel or AMD) or Windows ARM64. The first launch needs an internet connection to download the local model and supporting components. After setup, dictation and file transcription run offline.
+1. **ZIP** — распакуйте архив целиком в папку, куда у вас есть доступ на запись, и запустите **QuillPulse.exe**. **MSI** — установите приложение и откройте **QuillPulse** из меню «Пуск». При первом запуске нужен интернет для загрузки модели и библиотек. После загрузки распознавание работает офлайн.
+2. Поставьте курсор в поле ввода, например в Блокноте.
+3. Нажмите **Alt + Пробел**. У текстового курсора появится панель с предварительным распознаванием. Если Windows не сообщает координаты каретки, панель откроется у указателя мыши.
+4. Нажмите **Alt + Пробел** ещё раз или нажмите стрелку на панели. Приложение уточнит текст и вставит его в активное поле. Крестик во время записи отменяет диктовку без сохранения.
 
-## Dictation
+Запись длится до двух минут и использует микрофон Windows по умолчанию. До окончания распознавания оставьте курсор в нужном поле. Если фокус перешёл в другое окно, готовый текст можно скопировать на панели или в настройках. Кнопка микрофона в главном окне запускает запись в само приложение.
 
-1. Place the caret in the text field where you want the result and press **Alt + Space** to begin.
-2. Watch recognition update in the floating panel. Press **Alt + Space** again or select the arrow to finish and insert the result. Select **×** to cancel.
-3. If you have switched to another field, use **Copy text** in the floating panel or **Copy** in Settings.
+## Язык интерфейса и речи
 
-The app uses the Windows default microphone and can record for up to two minutes per dictation. Use **… → General** to change the keyboard shortcut, interface language, appearance, Windows startup and the history folder.
+Откройте **… → Основные → Язык интерфейса** и выберите **Русский** или **English**. QuillPulse перезапустится с выбранным интерфейсом. Для диктовки и аудиофайлов отдельно выберите **… → Панель и голос → Язык распознавания**. Для каждого языка сохраняются свои фразы запуска и завершения.
 
-## Speech settings and audio files
+## Как изменить горячую клавишу
 
-- **… → Panel and voice → Speech language** selects English or Russian for microphone and file transcription. Each language remembers its own start and stop phrases.
-- Voice activation starts off. Enable it in **Panel and voice** to start with **“Start dictation”** and finish with **“Stop dictation”** in English. You can edit both phrases and check them with **Test voice commands**. When enabled, the app listens for the start phrase locally even in the tray.
-- The panel supports size, transparency and font settings. Drag it to pin it. Hovering makes it fully opaque until the pointer leaves.
-- Use the paperclip on the panel or **Transcribe audio file…** in the tray. It accepts WAV, MP3, M4A, AAC, FLAC, OGG, OPUS, WMA and AIFF. The copy button copies the full transcription. Finished text is saved locally as UTF-8 by default.
+Откройте **…** и нажмите на текущую комбинацию в строке **Диктовка**. Зажмите Ctrl, Alt или Shift (можно несколько) и нажмите букву, цифру, пробел или F1–F11. Приложение сразу применит и запомнит доступную комбинацию. Для отмены нажмите Esc. Кнопка **Сбросить** возвращает Alt + Пробел.
 
-## Build from source
+## Панель и голос
 
-Use Python 3.13 x64 and Node.js 24 x64 on Windows. The app looks for `runtime/node.exe` and also accepts Node.js on `PATH`.
+Откройте **… → Панель и голос**. Нажмите **Предпросмотр** и отрегулируйте размер панели (80–160 %), прозрачность (0–70 %) и размер текста (13–34 пикселя). Изменения применяются сразу.
+
+При наведении курсора панель становится полностью непрозрачной. Когда курсор уходит, она возвращается к выбранной прозрачности.
+
+Перетащите панель за текст или индикатор громкости. Приложение запомнит место для следующих записей. Кнопка **Вернуть к курсору** снова включает автоматическое размещение.
+
+**Голосовая активация** по умолчанию выключена. Включите её, чтобы запускать диктовку фразой «Начать диктовку». Поставьте курсор в нужное поле, произнесите команду, дождитесь панели и диктуйте.
+
+Фраза «Закончить диктовку» завершает активную запись и запускает вставку текста в поле диктовки. На панели во время записи показана выбранная фраза завершения. Обе фразы можно менять в настройках. Введите от одного до шести слов и нажмите Enter.
+
+Кнопка **Проверить команды** по очереди ждёт фразы запуска и завершения. Проверка работает и при выключенной голосовой активации. В настройках видно уровень микрофона и последние распознанные слова. Проверка ничего не вставляет и не добавляет в историю. Если индикатор почти не движется, проверьте микрофон по умолчанию в параметрах звука Windows.
+
+Пока голосовая активация включена, приложение использует микрофон и в трее. TinyASR проверяет фразу локально. В историю попадает только текст завершённой диктовки. Отключить ожидание команды можно в настройках или через меню значка в трее.
+
+### Распознавание аудиофайлов
+
+Нажмите **скрепку** на плавающей панели или выберите **Распознать аудиофайл…** в меню трея. Поддерживаются WAV, MP3, M4A, AAC, FLAC, OGG, OPUS, WMA и AIFF. Обработка выполняется локально. Если аудио частично повреждено, приложение покажет текст из читаемых фрагментов и сообщит о пропуске. Для переноса полного текста нажмите **Копировать текст**.
+
+## История, оформление и трей
+
+- Каждый завершённый текст сохраняется отдельным файлом UTF-8 в папке **Документы → Голосовой ввод**. Кнопка **Выбрать** меняет папку для новых записей. Сохранённые файлы остаются в прежней папке.
+- **Оформление** меняет тему окна и панели. Вариант **Системная** автоматически следует настройкам приложений Windows.
+- При наведении на главное окно появляется кнопка сворачивания в трей. Щелчок по значку в трее возвращает окно. Открыть настройки можно через **…** или меню значка в трее. Открытие настроек во время записи завершает её с сохранением текста в приложении. Пункт **Выход** завершает приложение.
+- Флажок **Запускать с Windows в трее** включает автозапуск для текущего пользователя. При входе в Windows приложение запускается в фоне.
+
+## Файлы модели
+
+Файлы TinyASR находятся в папке `assets`. Интернет нужен для восстановления этих файлов. Для восстановления выполните из папки проекта:
 
 ```powershell
-git clone https://github.com/angel007111/quillpulse.git
-cd quillpulse
-python -m pip install -r requirements-build.txt
 powershell.exe -NoProfile -File .\setup-assets.ps1
-python .\voice_input.py
 ```
 
-Run `build.ps1` to make the development `VoiceInput.exe`. For the public ZIP and MSI, run `release\build-distribution.ps1 -WixPath <WiX 3.14.1 binaries folder>`. The packages and SHA-256 checksums go in `dist`.
+## Сборка из исходников
 
-To transcribe a mono, 16-bit, 16 kHz PCM WAV from the command line, run `python .\voice_input.py --wav .\sample.wav --language en`. Use `--language ru` for Russian.
+Установите Python 3.13 x64 и Node.js 24 x64. Для исходников Node.js должен быть в `PATH` или в `runtime/node.exe`. Выполните в PowerShell в корне репозитория.
 
-## Third-party components
+```powershell
+python -m pip install -r requirements-build.txt
+powershell.exe -NoProfile -File .\setup-assets.ps1
+powershell.exe -NoProfile -File .\build.ps1
+```
 
-The ZIP and MSI bootstrapper obtains Python and Node.js from their official sites, PySide6 and PyAV from PyPI, and the TinyASR engine and model from a pinned revision. The [dependency manifest](release/dependencies.json) lists download URLs and SHA-256 hashes. Their licenses are available alongside the installed components under `runtime`. [TinyASR source revision](https://github.com/dkaraush/tinyasr/tree/39021c5372df3d311c9968583c60331e03ab097b)
+Файл `VoiceInput.exe` появится в корне проекта. Запустите его или откройте исходники командой `python .\voice_input.py`.
+
+Для сборки ZIP и MSI используйте `release\build-distribution.ps1 -WixPath <папка WiX 3.14.1>`. Скрипт сохраняет оба файла и их контрольные суммы в `dist`.
+
+Для проверки движка без микрофона можно распознать WAV из исходников (моно, PCM 16 бит, 16 кГц, до двух минут):
+
+```powershell
+python .\voice_input.py --wav .\sample.wav
+```
+
+## Сторонние компоненты
+
+ZIP и MSI содержат QuillPulse и программу первого запуска. Она загружает Python и Node.js с официальных сайтов, PySide6 и PyAV с PyPI, а модель и движок TinyASR из зафиксированной ревизии. Адреса и контрольные суммы указаны в [манифесте](release/dependencies.json). Лицензии поставщиков находятся вместе с загруженными компонентами в папке `runtime`. [Ревизия TinyASR](https://github.com/dkaraush/tinyasr/tree/39021c5372df3d311c9968583c60331e03ab097b)
