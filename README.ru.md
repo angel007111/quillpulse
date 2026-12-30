@@ -2,7 +2,7 @@
 
 [English](README.md) · **Русский**
 
-[![Скачать QuillPulse](https://img.shields.io/github/v/release/angel007111/voice-input-pc?label=Windows%20Download&logo=github&style=for-the-badge)](https://github.com/angel007111/voice-input-pc/releases/latest)
+[![Скачать QuillPulse](https://img.shields.io/github/v/release/angel007111/quillpulse?label=Windows%20Download&logo=github&style=for-the-badge)](https://github.com/angel007111/quillpulse/releases/latest)
 
 **Бесплатная офлайн-диктовка для Windows** на базе TinyASR. Приложение распознаёт речь с микрофона, показывает текст на плавающей панели и вставляет результат в активное поле. Обработка выполняется локально.
 
@@ -13,7 +13,7 @@
 
 ## Скачать и запустить
 
-На [странице релизов](https://github.com/angel007111/voice-input-pc/releases) есть переносимый ZIP и установщик MSI. Оба варианта выбирают компоненты под процессор автоматически. Windows x64 подходит для 64-разрядных Intel и AMD. Нативный режим Windows ARM64 предусмотрен для компьютеров с процессорами Arm.
+На [странице релизов](https://github.com/angel007111/quillpulse/releases) есть переносимый ZIP и установщик MSI. Оба варианта выбирают компоненты под процессор автоматически. Windows x64 подходит для 64-разрядных Intel и AMD. Нативный режим Windows ARM64 предусмотрен для компьютеров с процессорами Arm.
 
 1. **ZIP** — распакуйте архив целиком в папку, куда у вас есть доступ на запись, и запустите **QuillPulse.exe**. **MSI** — установите приложение и откройте **QuillPulse** из меню «Пуск». При первом запуске нужен интернет для загрузки модели и библиотек. После загрузки распознавание работает офлайн.
 2. Поставьте курсор в поле ввода, например в Блокноте.

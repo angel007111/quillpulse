@@ -2,13 +2,13 @@
 
 **English** · [Русский](README.ru.md)
 
-[![Download QuillPulse for Windows](https://img.shields.io/github/v/release/angel007111/voice-input-pc?label=Windows%20Download&logo=github&style=for-the-badge)](https://github.com/angel007111/voice-input-pc/releases/latest)
+[![Download QuillPulse for Windows](https://img.shields.io/github/v/release/angel007111/quillpulse?label=Windows%20Download&logo=github&style=for-the-badge)](https://github.com/angel007111/quillpulse/releases/latest)
 
 QuillPulse is a free offline voice input app for Windows, based on TinyASR. Dictate into the active text field, or open a local audio file and copy its transcription. The interface and recognition language can be set independently to English or Russian.
 
 ## Download
 
-The [latest release](https://github.com/angel007111/voice-input-pc/releases/latest) contains these options.
+The [latest release](https://github.com/angel007111/quillpulse/releases/latest) contains these options.
 
 | File | How to start |
 | --- | --- |
@@ -37,8 +37,8 @@ The app uses the Windows default microphone and can record for up to two minutes
 Use Python 3.13 x64 and Node.js 24 x64 on Windows. The app looks for `runtime/node.exe` and also accepts Node.js on `PATH`.
 
 ```powershell
-git clone https://github.com/angel007111/voice-input-pc.git
-cd voice-input-pc
+git clone https://github.com/angel007111/quillpulse.git
+cd quillpulse
 python -m pip install -r requirements-build.txt
 powershell.exe -NoProfile -File .\setup-assets.ps1
 python .\voice_input.py
