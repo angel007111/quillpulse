@@ -8,7 +8,8 @@ const { gunzipSync } = require("node:zlib");
 const assets = process.argv[2] || path.join(__dirname, "assets");
 const asset = name => fs.readFileSync(path.join(assets, name));
 const decoder = new TextDecoder();
-const language = Buffer.from("ru\0");
+const englishUI = process.argv[3] === "en";
+const message = (ru, en) => englishUI ? en : ru;
 const maxSamples = 120 * 16000;
 
 function formatWords(words) {
@@ -24,7 +25,7 @@ function openModel() {
 
     function withBuffer(length, use) {
         const pointer = wasm.tinyasr_alloc(length);
-        if (!pointer) throw new Error("TinyASR: не удалось выделить память");
+        if (!pointer) throw new Error(message("TinyASR: не удалось выделить память", "TinyASR: could not allocate memory"));
         try {
             return use(pointer);
         } finally {
@@ -42,7 +43,7 @@ function openModel() {
     function readString(pointer) {
         const view = new Uint8Array(wasm.memory.buffer);
         const end = view.indexOf(0, pointer);
-        if (end < 0) throw new Error("TinyASR: неполный ответ движка");
+        if (end < 0) throw new Error(message("TinyASR: неполный ответ движка", "TinyASR: incomplete engine response"));
         return decoder.decode(view.subarray(pointer, end));
     }
 
@@ -50,7 +51,7 @@ function openModel() {
         return withBuffer(512, error => {
             new Uint8Array(wasm.memory.buffer)[error] = 0;
             const handle = start(error, 512);
-            if (!handle) throw new Error(readString(error) || "TinyASR: ошибка движка");
+            if (!handle) throw new Error(readString(error) || message("TinyASR: ошибка движка", "TinyASR: engine error"));
             return handle;
         });
     }
@@ -63,7 +64,8 @@ function openModel() {
 
     function withPcm(pcm, push) {
         if (pcm.length % 2 !== 0 || pcm.length > maxSamples * 2) {
-            throw new Error("Ожидается монофонический PCM 16 бит, 16 кГц, до 2 минут.");
+            throw new Error(message("Ожидается монофонический PCM 16 бит, 16 кГц, до 2 минут.",
+                "Expected up to two minutes of 16-bit, 16 kHz mono PCM."));
         }
         if (!pcm.length) return;
         const chunkSamples = 16000 * 5;
@@ -79,7 +81,7 @@ function openModel() {
         });
     }
 
-    function openSession() {
+    function openSession(language) {
         const session = withBytes(language, lang =>
             checked((error, size) => wasm.tinyasr_session_new(model, lang, wasm.tinyasr_clock(), 0, 0, error, size))
         );
@@ -118,7 +120,7 @@ function openModel() {
         };
     }
 
-    function openFile() {
+    function openFile(language) {
         const file = withBytes(language, lang =>
             checked((error, size) => wasm.tinyasr_file_new(model, lang, 0, error, size))
         );
@@ -167,10 +169,11 @@ async function main() {
                 const request = JSON.parse(line);
                 id = request.id;
                 const { action = "file", pcm = "" } = request;
-                if (typeof pcm !== "string") throw new Error("Ожидаются данные PCM.");
+                const language = Buffer.from((request.language === "en" ? "en" : "ru") + "\0");
+                if (typeof pcm !== "string") throw new Error(message("Ожидаются данные PCM.", "Expected PCM audio."));
                 if (action === "start") {
                     active?.close();
-                    active = engine.openSession();
+                    active = engine.openSession(language);
                     send({ id, type: "started" });
                 } else if (action === "cancel") {
                     active?.close();
@@ -188,7 +191,7 @@ async function main() {
                     send({ id, type: "result", text });
                 } else if (action === "file_start") {
                     file?.close();
-                    file = engine.openFile();
+                    file = engine.openFile(language);
                     send({ id, type: "started" });
                 } else if (action === "file_push" && file) {
                     file.push(Buffer.from(pcm, "base64"));
@@ -199,7 +202,7 @@ async function main() {
                     file = undefined;
                     send({ id, type: "result", text });
                 } else if (action === "file") {
-                    const oneShot = engine.openFile();
+                    const oneShot = engine.openFile(language);
                     try {
                         oneShot.push(Buffer.from(pcm, "base64"));
                         send({ id, type: "result", text: oneShot.finish() });
@@ -207,7 +210,7 @@ async function main() {
                         oneShot.close();
                     }
                 } else {
-                    throw new Error("Сеанс распознавания недоступен.");
+                    throw new Error(message("Сеанс распознавания недоступен.", "No active recognition session."));
                 }
             } catch (error) {
                 active?.close();

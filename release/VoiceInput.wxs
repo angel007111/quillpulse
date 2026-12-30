@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
-  <Product Id="*" Name="VoiceInput PC" Language="1049" Version="$(var.Version)"
-           Manufacturer="VoiceInput PC" UpgradeCode="AF1C30ED-12AA-4C5F-82D4-56926D13F626">
+  <Product Id="*" Name="QuillPulse" Language="1033" Version="$(var.Version)"
+           Manufacturer="QuillPulse" UpgradeCode="AF1C30ED-12AA-4C5F-82D4-56926D13F626">
     <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" Platform="x86" />
-    <MajorUpgrade DowngradeErrorMessage="A newer version of VoiceInput PC is already installed." />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of QuillPulse is already installed." />
     <MediaTemplate EmbedCab="yes" />
     <Icon Id="AppIcon" SourceFile="$(var.Stage)\assets\app.ico" />
     <Property Id="ARPPRODUCTICON" Value="AppIcon" />
@@ -13,16 +13,18 @@
             <Component Id="ApplicationFiles" Guid="3F370856-9FD3-4380-B16E-349AD66CCD5E">
               <RegistryValue Root="HKCU" Key="Software\VoiceInput PC\Installer" Name="Program"
                              Type="integer" Value="1" KeyPath="yes" />
-              <File Id="Launcher" Source="$(var.Stage)\VoiceInput.exe" />
+              <File Id="Launcher" Name="VoiceInput.exe" Source="$(var.Stage)\QuillPulse.exe" />
               <File Id="Manifest" Source="$(var.Stage)\dependencies.json" />
               <File Id="Readme" Source="$(var.Stage)\README.md" />
+              <File Id="ReadmeRussian" Source="$(var.Stage)\README.ru.md" />
               <File Id="AudioFiles" Source="$(var.Stage)\audio_files.py" />
               <File Id="DesktopUi" Source="$(var.Stage)\desktop_ui.py" />
+              <File Id="Localization" Source="$(var.Stage)\localization.py" />
               <File Id="Preferences" Source="$(var.Stage)\preferences.py" />
               <File Id="VoiceInput" Source="$(var.Stage)\voice_input.py" />
               <File Id="WindowsIo" Source="$(var.Stage)\windows_io.py" />
               <File Id="Worker" Source="$(var.Stage)\tinyasr-worker.cjs" />
-              <Shortcut Id="OpenApplication" Directory="ProgramMenuFolder" Name="VoiceInput PC" Icon="AppIcon"
+              <Shortcut Id="OpenApplication" Directory="ProgramMenuFolder" Name="QuillPulse" Icon="AppIcon"
                         Target="[#Launcher]" WorkingDirectory="INSTALLFOLDER" />
               <RemoveFolder Id="RemoveInstalledDirectory" On="uninstall" />
             </Component>
@@ -38,7 +40,7 @@
       </Directory>
       <Directory Id="ProgramMenuFolder" />
     </Directory>
-    <Feature Id="Application" Title="VoiceInput PC" Level="1">
+    <Feature Id="Application" Title="QuillPulse" Level="1">
       <ComponentRef Id="ApplicationFiles" />
       <ComponentRef Id="AppAssets" />
     </Feature>

@@ -1,13 +1,13 @@
 param(
     [Parameter(Mandatory = $true)][string]$WixPath,
-    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '1.0.0'
+    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '1.1.0'
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $dist = Join-Path $root 'dist'
 $stage = Join-Path ([System.IO.Path]::GetTempPath()) "VoicInpuPC-release-$PID"
-$portable = Join-Path $stage 'VoiceInput-PC'
+$portable = Join-Path $stage 'QuillPulse'
 $assets = Join-Path $portable 'assets'
 New-Item -ItemType Directory -Force -Path $dist,$assets | Out-Null
 $manifestPath = Join-Path $PSScriptRoot 'dependencies.json'
@@ -20,22 +20,22 @@ foreach ($dependency in $manifest.common) {
 }
 
 $compiler = Join-Path $env:SystemRoot 'Microsoft.NET\Framework\v4.0.30319\csc.exe'
-$launcher = Join-Path $portable 'VoiceInput.exe'
+$launcher = Join-Path $portable 'QuillPulse.exe'
 $icon = Join-Path $root 'assets\app.ico'
 $source = Join-Path $PSScriptRoot 'Launcher.cs'
 $references = @('/reference:System.IO.Compression.dll','/reference:System.IO.Compression.FileSystem.dll','/reference:System.Web.Extensions.dll')
 & $compiler /nologo /target:winexe /platform:anycpu /optimize+ /codepage:65001 @references "/win32icon:$icon" "/out:$launcher" $source
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-foreach ($name in 'audio_files.py','desktop_ui.py','preferences.py','voice_input.py','windows_io.py','tinyasr-worker.cjs','README.md') {
+foreach ($name in 'audio_files.py','desktop_ui.py','localization.py','preferences.py','voice_input.py','windows_io.py','tinyasr-worker.cjs','README.md','README.ru.md') {
     Copy-Item -LiteralPath (Join-Path $root $name) -Destination $portable
 }
 Copy-Item -LiteralPath $icon -Destination $assets
 Copy-Item -LiteralPath $manifestPath -Destination $portable
 
 $wixObject = Join-Path $stage 'VoiceInput.wixobj'
-$package = Join-Path $dist "VoiceInput-PC-$Version-Windows.msi"
-$archive = Join-Path $dist "VoiceInput-PC-$Version-Portable.zip"
+$package = Join-Path $dist "QuillPulse-$Version-Windows.msi"
+$archive = Join-Path $dist "QuillPulse-$Version-Windows-Portable.zip"
 $candle = Join-Path $WixPath 'candle.exe'
 $light = Join-Path $WixPath 'light.exe'
 & $candle -nologo -out $wixObject "-dStage=$portable" "-dVersion=$Version" (Join-Path $PSScriptRoot 'VoiceInput.wxs')

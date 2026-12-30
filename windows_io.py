@@ -4,6 +4,8 @@ import ctypes as c
 from ctypes import wintypes as w
 from threading import Event, Thread
 
+from localization import tr
+
 SAMPLE_RATE = 16000
 MAX_SECONDS = 120
 MAX_BYTES = SAMPLE_RATE * MAX_SECONDS * 2
@@ -62,7 +64,7 @@ def _check_audio(code):
     if code:
         message = c.create_unicode_buffer(256)
         _wave_error(code, message, len(message))
-        raise OSError(f"{message.value or 'Ошибка аудиоустройства'} ({code})")
+        raise OSError(f"{message.value or tr('Ошибка аудиоустройства')} ({code})")
 
 
 class Microphone:

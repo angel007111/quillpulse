@@ -7,9 +7,10 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QHBoxLayout, QLabel,
-    QLineEdit, QProgressBar, QPushButton, QSlider, QStackedWidget, QSystemTrayIcon, QTextEdit, QVBoxLayout, QWidget,
+    QComboBox, QLineEdit, QProgressBar, QPushButton, QSlider, QStackedWidget, QSystemTrayIcon, QTextEdit, QVBoxLayout, QWidget,
 )
 
+from localization import APP_NAME, LANGUAGES, tr
 from preferences import DEFAULT_HOTKEY, PANEL_RANGES, THEMES, hotkey_label, valid_hotkey
 from windows_io import audio_level, place_panel
 
@@ -178,13 +179,13 @@ class Surface(QWidget):
 
 class Launcher(Surface):
     def __init__(self, app):
-        super().__init__("Голосовой ввод")
+        super().__init__(APP_NAME)
         self.setFixedSize(362, 96)
-        self.mic = Circle(self, "mic", "Записать в приложение", app.toggle_local, 46, "primary")
+        self.mic = Circle(self, "mic", tr("Записать в приложение"), app.toggle_local, 46, "primary")
         self.mic.move(27, 25)
-        self.more = Circle(self, "more", "Настройки", app.show_settings)
+        self.more = Circle(self, "more", tr("Настройки"), app.show_settings)
         self.more.move(299, 30)
-        self.to_tray = Circle(self, "tray", "Свернуть в трей", app.minimize)
+        self.to_tray = Circle(self, "tray", tr("Свернуть в трей"), app.minimize)
         self.to_tray.move(261, 30)
         self.to_tray.hide()
 
@@ -210,20 +211,20 @@ class Launcher(Surface):
         p.setRenderHint(QPainter.Antialiasing)
         p.setFont(font(17, True))
         p.setPen(QColor(self.colors["ink"]))
-        p.drawText(89, 54, "Голосовой ввод")
+        p.drawText(89, 54, APP_NAME)
 
 
 class Overlay(Surface):
     moved = Signal(list)
 
     def __init__(self, app, example=False):
-        super().__init__("Диктовка", Qt.Tool | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus)
+        super().__init__(tr("Диктовка"), Qt.Tool | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus)
         self.setAttribute(Qt.WA_ShowWithoutActivating)
         self.example = example
-        self.cancel = Circle(self, "close", "Закрыть", self.hide if example else app.dismiss, 38, "island")
-        self.more = Circle(self, "more", "Настройки", app.show_settings, 38, "island")
-        self.action = Circle(self, "send", "Завершить и вставить", app.panel_action, 40, "action")
-        self.attachment = Circle(self, "clip", "Распознать аудиофайл", app.choose_audio_file, 38, "island")
+        self.cancel = Circle(self, "close", tr("Закрыть"), self.hide if example else app.dismiss, 38, "island")
+        self.more = Circle(self, "more", tr("Настройки"), app.show_settings, 38, "island")
+        self.action = Circle(self, "send", tr("Завершить и вставить"), app.panel_action, 40, "action")
+        self.attachment = Circle(self, "clip", tr("Распознать аудиофайл"), app.choose_audio_file, 38, "island")
         self.more.setHidden(example)
         self.setCursor(Qt.OpenHandCursor)
         self.drag_origin = None
@@ -321,18 +322,18 @@ class Overlay(Surface):
         self.note = note if text or self.listening else ""
         self.action.setVisible(not self.example and (self.listening or (state == "idle" and bool(text))))
         self.attachment.setVisible(not self.example and state in ("idle", "recording"))
-        cancel_label = ("Отменить обработку файла" if state == "file" else
-                        "Отменить диктовку" if self.listening else "Закрыть")
+        cancel_label = (tr("Отменить обработку файла") if state == "file" else
+                        tr("Отменить диктовку") if self.listening else tr("Закрыть"))
         self.cancel.set_icon("close", cancel_label)
         if self.listening:
-            self.action.set_icon("send", "Завершить" if local else "Завершить и вставить")
+            self.action.set_icon("send", tr("Завершить") if local else tr("Завершить и вставить"))
         else:
-            self.action.set_icon("copy", "Копировать текст")
+            self.action.set_icon("copy", tr("Копировать текст"))
         self.face = font(self.text_size)
         metrics = QFontMetrics(self.face)
         self.spacing = max(metrics.height(), round(self.text_size * 1.5))
         self.baseline = 77 + metrics.ascent()
-        body = text or ("Слушаю…" if self.listening else note)
+        body = text or (tr("Слушаю…") if self.listening else note)
         self.lines = self.wrap(body, self.face, self.width()-126)[-4:]
         self.note_lines = self.wrap(self.note, font(13), self.width()-74)
         height = 77 + max(round(92*self.scale), 38 + self.spacing * max(1, len(self.lines)))
@@ -399,9 +400,9 @@ class ShortcutButton(QPushButton):
 
     def begin(self):
         self.capturing = True
-        self.setText("Нажмите клавиши…")
+        self.setText(tr("Нажмите клавиши…"))
         self.setFocus()
-        self.hint.emit("Ctrl, Alt или Shift + буква, цифра, пробел или F1–F11. Esc — отмена.")
+        self.hint.emit(tr("Ctrl, Alt или Shift + буква, цифра, пробел или F1–F11. Esc — отмена."))
 
     def end(self):
         self.capturing = False
@@ -426,7 +427,7 @@ class ShortcutButton(QPushButton):
                                          (Qt.ShiftModifier, 4)) if mods & flag)
         candidate = mask, event.nativeVirtualKey()
         if not valid_hotkey(candidate) or mods & Qt.MetaModifier:
-            self.hint.emit("Добавьте Ctrl, Alt или Shift к букве, цифре, пробелу или F1–F11.")
+            self.hint.emit(tr("Добавьте Ctrl, Alt или Shift к букве, цифре, пробелу или F1–F11."))
             return
         self.end()
         self.chosen.emit(candidate)
@@ -463,7 +464,7 @@ class Settings(Surface):
     command_test_closed = Signal()
 
     def __init__(self, app):
-        super().__init__("Настройки голосового ввода", Qt.Tool)
+        super().__init__(tr("Настройки голосового ввода"), Qt.Tool)
         self.setFixedWidth(448)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(37, 29, 37, 32)
@@ -482,14 +483,14 @@ class Settings(Surface):
             return control
 
         title = row()
-        heading = QLabel("Настройки")
+        heading = QLabel(tr("Настройки"))
         heading.setFont(font(21, True))
         title.addWidget(heading, 1)
-        title.addWidget(Circle(self, "close", "Закрыть", self.hide))
+        title.addWidget(Circle(self, "close", tr("Закрыть"), self.hide))
         tabs = row()
         self.pages = QStackedWidget()
         self.tabs = QButtonGroup(self)
-        for index, name in enumerate(("Основные", "Панель и голос")):
+        for index, name in enumerate((tr("Основные"), tr("Панель и голос"))):
             tab = button(name, lambda index=index: self.pages.setCurrentIndex(index))
             tab.setCheckable(True)
             tab.setChecked(index == 0)
@@ -506,53 +507,55 @@ class Settings(Surface):
         layout = QVBoxLayout(self.pages.widget(0))
         layout.setContentsMargins(0, 3, 0, 3)
         layout.setSpacing(9)
-        layout.addWidget(QLabel("Оформление"))
+        self.ui_language = self.language_picker(row(), tr("Язык интерфейса"), app.settings["ui_language"])
+        self.ui_language.activated.connect(lambda _: app.change_interface_language(self.ui_language.currentData()))
+        layout.addWidget(QLabel(tr("Оформление")))
         themes = row()
         self.group = QButtonGroup(self)
         for key, name in THEMES.items():
-            choice = button(name, lambda key=key: app.change_theme(key))
+            choice = button(tr(name), lambda key=key: app.change_theme(key))
             choice.setCheckable(True)
             choice.setChecked(key == app.settings["theme"])
             self.group.addButton(choice)
             themes.addWidget(choice, 1)
         layout.addSpacing(2)
         keys = row()
-        keys.addWidget(QLabel("Диктовка"), 1)
+        keys.addWidget(QLabel(tr("Диктовка")), 1)
         self.key = ShortcutButton()
-        self.key.setToolTip("Нажмите, чтобы изменить сочетание клавиш")
+        self.key.setToolTip(tr("Нажмите, чтобы изменить сочетание клавиш"))
         self.key.shortcut = app.settings["hotkey"]
         self.key.end()
         self.key.chosen.connect(app.change_shortcut)
         self.key.setCursor(Qt.PointingHandCursor)
         keys.addWidget(self.key)
-        reset = button("Сбросить", lambda: app.change_shortcut(DEFAULT_HOTKEY))
-        reset.setToolTip("Вернуть Alt + Пробел")
+        reset = button(tr("Сбросить"), lambda: app.change_shortcut(DEFAULT_HOTKEY))
+        reset.setToolTip(tr("Вернуть Alt + Пробел"))
         keys.addWidget(reset)
         self.key.hint.connect(self.message)
-        self.enabled = Switch("Голосовой ввод", self)
+        self.enabled = Switch(tr("Голосовой ввод"), self)
         self.enabled.setChecked(app.settings["enabled"])
         self.enabled.clicked.connect(app.change_enabled)
         layout.addWidget(self.enabled)
-        self.startup = Switch("Запускать с Windows в трее", self)
+        self.startup = Switch(tr("Запускать с Windows в трее"), self)
         self.startup.clicked.connect(app.change_autostart)
         layout.addWidget(self.startup)
         history = row()
-        history.addWidget(QLabel("Папка истории"), 1)
-        history.addWidget(button("Выбрать…", app.choose_folder))
-        history.addWidget(button("Открыть", app.open_folder))
+        history.addWidget(QLabel(tr("Папка истории")), 1)
+        history.addWidget(button(tr("Выбрать…"), app.choose_folder))
+        history.addWidget(button(tr("Открыть"), app.open_folder))
         self.folder = QLabel()
         self.folder.setObjectName("path")
         self.folder.setFixedWidth(370)
         self.set_folder(app.settings["history"])
         layout.addWidget(self.folder)
         result_row = row()
-        result_row.addWidget(QLabel("Последний текст"), 1)
-        self.copy = button("Копировать", app.copy_text)
+        result_row.addWidget(QLabel(tr("Последний текст")), 1)
+        self.copy = button(tr("Копировать"), app.copy_text)
         self.copy.setEnabled(False)
         result_row.addWidget(self.copy)
         self.result = QTextEdit()
         self.result.setReadOnly(True)
-        self.result.setPlaceholderText("Здесь появится результат диктовки")
+        self.result.setPlaceholderText(tr("Здесь появится результат диктовки"))
         self.result.setFixedHeight(86)
         layout.addWidget(self.result)
         layout.addStretch()
@@ -563,16 +566,16 @@ class Settings(Surface):
         self.example = Overlay(app, example=True)
         self.example.moved.connect(app.pin_panel)
         self.example.levels = [.2, .4, .3, .7, .9, .8, .4, .7, .5, .3, .1]
-        self.example.display("Так будет выглядеть текст во время диктовки.", "idle", "", True)
+        self.example.display(tr("Так будет выглядеть текст во время диктовки."), "idle", "", True)
         self.pages.currentChanged.connect(self.change_page)
         self.command_test_closed.connect(app.cancel_command_test)
         heading = row()
-        heading.addWidget(QLabel("Всплывающая панель"), 1)
-        heading.addWidget(button("Предпросмотр", self.show_example))
+        heading.addWidget(QLabel(tr("Всплывающая панель")), 1)
+        heading.addWidget(button(tr("Предпросмотр"), self.show_example))
         self.sliders = {}
-        for key, name, suffix in (("panel_size", "Размер панели", "%"),
-                                  ("transparency", "Прозрачность", "%"),
-                                  ("font_size", "Размер шрифта", " пкс")):
+        for key, name, suffix in (("panel_size", tr("Размер панели"), "%"),
+                                  ("transparency", tr("Прозрачность"), "%"),
+                                  ("font_size", tr("Размер шрифта"), tr(" пкс"))):
             slider_row = row()
             title = QLabel(name)
             title.setFixedWidth(123)
@@ -594,13 +597,15 @@ class Settings(Surface):
         self.placement = QLabel()
         self.set_placement(app.settings["panel_position"])
         placement.addWidget(self.placement, 1)
-        placement.addWidget(button("Вернуть к курсору", lambda: app.pin_panel(None)))
-        drag_tip = QLabel("Перетащите панель за текст, чтобы закрепить её на экране.")
+        placement.addWidget(button(tr("Вернуть к курсору"), lambda: app.pin_panel(None)))
+        drag_tip = QLabel(tr("Перетащите панель за текст, чтобы закрепить её на экране."))
         drag_tip.setObjectName("path")
         drag_tip.setWordWrap(True)
         layout.addWidget(drag_tip)
         layout.addSpacing(6)
-        self.wake = Switch("Голосовая активация", self)
+        self.speech_language = self.language_picker(row(), tr("Язык распознавания"), app.settings["speech_language"])
+        self.speech_language.activated.connect(lambda _: app.change_speech_language(self.speech_language.currentData()))
+        self.wake = Switch(tr("Голосовая активация"), self)
         self.wake.setChecked(app.settings["wake_enabled"])
         self.wake.clicked.connect(app.change_wake)
         layout.addWidget(self.wake)
@@ -609,18 +614,18 @@ class Settings(Surface):
         self.wake_status.setWordWrap(True)
         layout.addWidget(self.wake_status)
         self.command_fields = {}
-        for key, label in (("wake_phrase", "Фраза запуска"), ("stop_phrase", "Фраза завершения")):
+        for key, label in (("wake_phrase", tr("Фраза запуска")), ("stop_phrase", tr("Фраза завершения"))):
             command = row()
             caption = QLabel(label)
             caption.setFixedWidth(123)
             command.addWidget(caption)
-            field = QLineEdit(app.settings[key])
+            field = QLineEdit(app.commands[key])
             field.setMaxLength(64)
             field.setAccessibleName(label)
             field.editingFinished.connect(lambda key=key: app.change_phrase(key))
             command.addWidget(field, 1)
             self.command_fields[key] = field
-        self.test_button = button("Проверить команды", app.toggle_command_test)
+        self.test_button = button(tr("Проверить команды"), app.toggle_command_test)
         layout.addWidget(self.test_button, alignment=Qt.AlignLeft)
         self.test_status = QLabel()
         self.test_status.setObjectName("hint")
@@ -631,7 +636,7 @@ class Settings(Surface):
         self.test_meter = QProgressBar()
         self.test_meter.setRange(0, 100)
         self.test_meter.setTextVisible(False)
-        self.test_meter.setAccessibleName("Уровень микрофона при проверке команд")
+        self.test_meter.setAccessibleName(tr("Уровень микрофона при проверке команд"))
         self.test_meter.setFixedHeight(6)
         self.test_meter.hide()
         layout.addWidget(self.test_meter)
@@ -646,12 +651,22 @@ class Settings(Surface):
         layout = outer
         layout.addSpacing(2)
         bottom = row()
-        bottom.addWidget(button("Свернуть в трей", app.minimize))
+        bottom.addWidget(button(tr("Свернуть в трей"), app.minimize))
         bottom.addStretch()
-        bottom.addWidget(button("Выйти", QApplication.quit))
+        bottom.addWidget(button(tr("Выйти"), QApplication.quit))
+
+    def language_picker(self, layout, label, active):
+        layout.addWidget(QLabel(label), 1)
+        picker = QComboBox()
+        picker.setAccessibleName(label)
+        for language, name in LANGUAGES.items():
+            picker.addItem(name, language)
+        picker.setCurrentIndex(picker.findData(active))
+        layout.addWidget(picker)
+        return picker
 
     def set_placement(self, point):
-        self.placement.setText("У курсора" if point is None else "Позиция закреплена")
+        self.placement.setText(tr("У курсора") if point is None else tr("Позиция закреплена"))
 
     def show_example(self):
         area = self.screen().availableGeometry()
@@ -676,7 +691,7 @@ class Settings(Surface):
         self.adjustSize()
 
     def show_test_heard(self, text):
-        display = f"Распознано: «{text[-110:]}»" if text else ""
+        display = tr("Распознано: «{text}»", text=text[-110:]) if text else ""
         if self.test_heard.text() != display:
             self.test_heard.setText(display)
             self.test_heard.setVisible(bool(display))
@@ -710,6 +725,10 @@ class Settings(Surface):
             QPushButton:hover, QPushButton:focus { color: %(violet)s; }
             QPushButton:checked { background: %(violet)s; color: %(contrast)s; }
             QPushButton:disabled { color: %(muted)s; }
+            QComboBox { color: %(ink)s; background: %(soft)s; border-radius: 16px;
+                        padding: 0 25px 0 12px; min-height: 32px; }
+            QComboBox QAbstractItemView { color: %(ink)s; background: %(sheet)s;
+                                          selection-background-color: %(soft)s; }
             QSlider::groove:horizontal { height: 5px; background: %(soft)s; border-radius: 2px; }
             QSlider::sub-page:horizontal { background: %(violet)s; border-radius: 2px; }
             QSlider::handle:horizontal { background: %(violet)s; width: 17px;

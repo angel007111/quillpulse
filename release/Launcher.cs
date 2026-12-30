@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -15,8 +16,21 @@ using System.Windows.Forms;
 
 internal static class Launcher
 {
-    private const string Title = "VoiceInput PC";
+    private const string Title = "QuillPulse";
     private const string Ready = "ready";
+    private static readonly bool Russian = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ru";
+
+    private static string Text(string ru, string en)
+    {
+        return Russian ? ru : en;
+    }
+
+    private static string DependencyLabel(string name)
+    {
+        if (name == "Модель речи") return Text(name, "speech model");
+        if (name == "Лицензия TinyASR") return Text(name, "TinyASR license");
+        return name;
+    }
     [DllImport("kernel32.dll")]
     private static extern IntPtr GetCurrentProcess();
     [DllImport("kernel32.dll", SetLastError = true)]
@@ -95,13 +109,13 @@ internal static class Launcher
                     return "arm64";
                 if (native == 0x8664)
                     return "x64";
-                throw new PlatformNotSupportedException("Требуется Windows x64 или ARM64.");
+                throw new PlatformNotSupportedException(Text("Требуется Windows x64 или ARM64.", "Windows x64 or ARM64 is required."));
             }
         }
         catch (EntryPointNotFoundException) { }
         if (Environment.Is64BitOperatingSystem)
             return "x64";
-        throw new PlatformNotSupportedException("Требуется 64-разрядная Windows.");
+        throw new PlatformNotSupportedException(Text("Требуется 64-разрядная Windows.", "64-bit Windows is required."));
     }
 
     private static bool Setup(string runtime, string payload, Dependency[] dependencies)
@@ -111,7 +125,8 @@ internal static class Launcher
             var label = new Label
             {
                 Left = 18, Top = 18, Width = 395, Height = 52,
-                Text = "Первый запуск. Загружаю модель и компоненты для работы офлайн."
+                Text = Text("Первый запуск. Загружаю модель и компоненты для работы офлайн.",
+                            "First launch. Downloading the model and components for offline use.")
             };
             var indicator = new ProgressBar
             {
@@ -135,7 +150,7 @@ internal static class Launcher
                 }
                 catch (Exception error)
                 {
-                    MessageBox.Show(window, "Не удалось подготовить VoiceInput PC.\n\n" + error.Message,
+                    MessageBox.Show(window, Text("Не удалось подготовить QuillPulse.", "Could not set up QuillPulse.") + "\n\n" + error.Message,
                         Title, MessageBoxButtons.OK, MessageBoxIcon.Error);
                     window.DialogResult = DialogResult.Cancel;
                 }
@@ -163,12 +178,14 @@ internal static class Launcher
                     for (int i = 0; i < dependencies.Length; i++)
                     {
                         var dependency = dependencies[i];
-                        status(String.Format("Загрузка {0} из {1}. {2}", i+1, dependencies.Length, dependency.name));
+                        status(String.Format(Text("Загрузка {0} из {1}. {2}", "Downloading {0} of {1}. {2}"),
+                                             i+1, dependencies.Length, DependencyLabel(dependency.name)));
                         client.DownloadFile(new Uri(dependency.url), download);
                         using (var file = File.OpenRead(download))
                         {
                             if (!String.Equals(Hash(file), dependency.sha256, StringComparison.OrdinalIgnoreCase))
-                                throw new IOException("Контрольная сумма не совпала. " + dependency.name);
+                                throw new IOException(Text("Контрольная сумма не совпала. ", "Checksum mismatch. ") +
+                                                      DependencyLabel(dependency.name));
                         }
                         string target = SafePath(staging, dependency.target);
                         if (dependency.kind == "file")
@@ -186,7 +203,7 @@ internal static class Launcher
                 string python = Path.Combine(staging, "python");
                 File.WriteAllText(Path.Combine(python, "python313._pth"),
                     "python313.zip\r\n.\r\npackages\r\n..\\..\\..\r\nimport site\r\n", Encoding.ASCII);
-                status("Проверяю установленные компоненты…");
+                status(Text("Проверяю установленные компоненты…", "Checking the installed components…"));
                 CheckPython(python);
                 File.WriteAllText(Path.Combine(staging, Ready), "");
                 Directory.Move(staging, payload);
@@ -204,7 +221,7 @@ internal static class Launcher
         string prefix = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         string path = Path.GetFullPath(Path.Combine(root, relative));
         if (!path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-            throw new IOException("Пакет содержит недопустимый путь.");
+            throw new IOException(Text("Пакет содержит недопустимый путь.", "The package contains an invalid path."));
         return path;
     }
 
@@ -250,7 +267,8 @@ internal static class Launcher
             string errors = process.StandardError.ReadToEnd();
             process.WaitForExit();
             if (process.ExitCode != 0)
-                throw new IOException("Не загрузились компоненты интерфейса или аудиодекодер.\n" + errors);
+                throw new IOException(Text("Не загрузились компоненты интерфейса или аудиодекодер.\n",
+                                           "Could not load the interface components or audio decoder.\n") + errors);
         }
     }
 }

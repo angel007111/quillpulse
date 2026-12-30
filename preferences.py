@@ -11,6 +11,7 @@ import sys
 from uuid import uuid4
 import winreg
 
+from localization import APP_NAME, LANGUAGES, system_language, tr
 
 THEMES = {"system": "Системная", "light": "Светлая", "dark": "Тёмная"}
 CONFIG = Path(os.environ["LOCALAPPDATA"]) / "VoiceInput" / "settings.json"
@@ -19,6 +20,10 @@ RUN_NAME = "VoicInpuPC"
 DEFAULT_HOTKEY = (1, 0x20)
 DEFAULT_PHRASE = "Начать диктовку"
 DEFAULT_STOP_PHRASE = "Закончить диктовку"
+DEFAULT_COMMANDS = {
+    "ru": {"wake_phrase": DEFAULT_PHRASE, "stop_phrase": DEFAULT_STOP_PHRASE},
+    "en": {"wake_phrase": "Start dictation", "stop_phrase": "Stop dictation"},
+}
 PHRASE_TOKEN = re.compile(r"[а-яёa-z0-9]+", re.IGNORECASE)
 PANEL_RANGES = {
     "panel_size": (80, 160, 100),
@@ -58,7 +63,7 @@ KEY_NAMES = {0x20: "Пробел", **{code: chr(code) for code in range(48, 58)}
 def hotkey_label(shortcut):
     modifiers, key = shortcut
     names = [name for flag, name in ((2, "Ctrl"), (1, "Alt"), (4, "Shift")) if modifiers & flag]
-    return " + ".join([*names, KEY_NAMES[key]])
+    return " + ".join([*names, tr(KEY_NAMES[key])])
 
 
 def valid_hotkey(value):
@@ -67,11 +72,26 @@ def valid_hotkey(value):
             and 1 <= value[0] <= 7 and value[1] in KEY_NAMES)
 
 
-def default_history():
+def default_history(legacy=False):
     buffer = ctypes.create_unicode_buffer(260)
+    name = "Голосовой ввод" if legacy else APP_NAME
     if ctypes.windll.shell32.SHGetFolderPathW(None, 5, None, 0, buffer) == 0:
-        return Path(buffer.value) / "Голосовой ввод"
-    return Path.home() / "Documents" / "Голосовой ввод"
+        return Path(buffer.value) / name
+    return Path.home() / "Documents" / name
+
+
+def load_commands(data):
+    stored = data.get("commands")
+    stored = stored if isinstance(stored, dict) else {}
+    commands = {}
+    for language, defaults in DEFAULT_COMMANDS.items():
+        existing = stored.get(language, data if language == "ru" else {})
+        existing = existing if isinstance(existing, dict) else {}
+        commands[language] = {
+            key: existing[key].strip() if valid_phrase(existing.get(key)) else default
+            for key, default in defaults.items()
+        }
+    return commands
 
 
 def load_settings():
@@ -84,8 +104,14 @@ def load_settings():
     folder = data.get("history")
     theme = data.get("theme")
     shortcut = data.get("hotkey")
-    phrase = data.get("wake_phrase", DEFAULT_PHRASE)
-    stop_phrase = data.get("stop_phrase", DEFAULT_STOP_PHRASE)
+    default_language = "ru" if data else system_language()
+    ui_language = data.get("ui_language")
+    if not isinstance(ui_language, str) or ui_language not in LANGUAGES:
+        ui_language = default_language
+    speech_language = data.get("speech_language")
+    if not isinstance(speech_language, str) or speech_language not in LANGUAGES:
+        speech_language = default_language
+    commands = load_commands(data)
     position = data.get("panel_position")
     if not (isinstance(position, list) and len(position) == 2
             and all(type(n) is int and abs(n) <= 100000 for n in position)):
@@ -97,11 +123,12 @@ def load_settings():
     return {
         **panel,
         "panel_position": position,
-        "wake_enabled": data.get("wake_enabled") is True and valid_phrase(phrase),
-        "wake_phrase": phrase.strip() if valid_phrase(phrase) else DEFAULT_PHRASE,
-        "stop_phrase": stop_phrase.strip() if valid_phrase(stop_phrase) else DEFAULT_STOP_PHRASE,
+        "ui_language": ui_language,
+        "speech_language": speech_language,
+        "commands": commands,
+        "wake_enabled": data.get("wake_enabled") is True,
         "hotkey": tuple(shortcut) if valid_hotkey(shortcut) else DEFAULT_HOTKEY,
-        "history": folder if isinstance(folder, str) and Path(folder).is_absolute() else str(default_history()),
+        "history": folder if isinstance(folder, str) and Path(folder).is_absolute() else str(default_history(legacy=bool(data))),
         "theme": theme if isinstance(theme, str) and theme in THEMES else "system",
         "enabled": data.get("enabled") is not False,
     }

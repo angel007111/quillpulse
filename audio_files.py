@@ -6,16 +6,20 @@ import av
 from av.error import InvalidDataError
 from av.stream import Disposition
 
+from localization import tr
 from windows_io import SAMPLE_RATE
 
 
 AUDIO_EXTENSIONS = (".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg", ".oga", ".opus", ".wma", ".aiff", ".aif")
-FILTER = "Аудиофайлы (" + " ".join(f"*{ext}" for ext in AUDIO_EXTENSIONS) + ")"
 CHUNK_SIZE = 5 * SAMPLE_RATE * 2
 
 
+def audio_filter():
+    return tr("Аудиофайлы") + " (" + " ".join(f"*{ext}" for ext in AUDIO_EXTENSIONS) + ")"
+
+
 def refuse_external_input(_name, _flags, _options):
-    raise OSError("Аудиофайл ссылается на внешний источник.")
+    raise OSError(tr("Аудиофайл ссылается на внешний источник."))
 
 
 @dataclass
@@ -25,7 +29,7 @@ class DecodeStatus:
 
 def pcm_chunks(path, status=None):
     if path.suffix.casefold() not in AUDIO_EXTENSIONS:
-        raise ValueError("Выберите аудиофайл поддерживаемого формата.")
+        raise ValueError(tr("Выберите аудиофайл поддерживаемого формата."))
 
     resampler = av.AudioResampler(format="s16", layout="mono", rate=SAMPLE_RATE)
     buffer = bytearray()
@@ -33,7 +37,7 @@ def pcm_chunks(path, status=None):
         if not container.streams.audio or any(
             not stream.disposition & Disposition.attached_pic for stream in container.streams.video
         ):
-            raise ValueError("Нужен аудиофайл без видеодорожки.")
+            raise ValueError(tr("Нужен аудиофайл без видеодорожки."))
 
         def append(frames):
             for frame in frames:
