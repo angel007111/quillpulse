@@ -10,7 +10,7 @@ $qtDependencies = Join-Path ([System.IO.Path]::GetTempPath()) 'VoicInpuPC-neon-d
 if (Test-Path -LiteralPath $qtDependencies) {
     $env:PYTHONPATH = "$qtDependencies;$env:PYTHONPATH"
 }
-python -c "from PySide6 import QtWidgets"
+python -c "from PySide6 import QtWidgets; import av"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 python -m PyInstaller --noconfirm --onefile --windowed --name VoiceInput `

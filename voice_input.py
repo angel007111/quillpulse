@@ -2,6 +2,7 @@
 
 import argparse
 import base64
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -9,14 +10,16 @@ from queue import Queue
 import shutil
 import subprocess
 import sys
-from threading import Thread
+from threading import Event, Thread
 import time
 import wave
 
+from av.error import FFmpegError
 from PySide6.QtCore import QPoint, QTimer
 from PySide6.QtGui import QCursor, QIcon
 from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QSystemTrayIcon
 
+from audio_files import AUDIO_EXTENSIONS, FILTER, pcm_chunks
 from desktop_ui import DARK, LIGHT, Launcher, Overlay, Settings, font
 from preferences import (
     THEMES, before_command, hotkey_label, load_settings, phrase_words, save_settings, save_transcript,
@@ -150,6 +153,76 @@ class Engine:
                 self.worker.terminate()
 
 
+class AudioFileJob:
+    def __init__(self, path, events):
+        self.path = path
+        self.events = events
+        self.cancelled = Event()
+        self.worker = None
+
+    def start(self):
+        Thread(target=self.run, daemon=True).start()
+
+    def cancel(self):
+        self.cancelled.set()
+        worker = self.worker
+        if worker and worker.poll() is None:
+            worker.terminate()
+
+    def run(self):
+        event = "audio_error"
+        result = "Не удалось распознать аудиофайл."
+        try:
+            with closing(pcm_chunks(self.path)) as chunks:
+                # Check that the selected file actually decodes before loading another model.
+                first = next(chunks, b"")
+                if not first:
+                    raise ValueError("Аудиофайл пуст.")
+                if self.cancelled.is_set():
+                    return
+                with start_worker() as worker:
+                    self.worker = worker
+                    try:
+                        if self.cancelled.is_set():
+                            worker.terminate()
+                            return
+                        self.read_reply("ready")
+                        self.request("file_start", "started")
+                        self.request("file_push", "accepted", first)
+                        total = len(first)
+                        for chunk in chunks:
+                            if self.cancelled.is_set():
+                                return
+                            self.request("file_push", "accepted", chunk)
+                            total += len(chunk)
+                            self.events.put(("audio_progress", (self, total // BYTES_PER_SECOND)))
+                        result = self.request("file_finish", "result")["text"]
+                        event = "audio_done"
+                    finally:
+                        worker.stdin.close()
+        except FFmpegError:
+            result = "Не удалось прочитать аудиофайл. Проверьте его формат и целостность."
+        except (OSError, ValueError, RuntimeError) as error:
+            result = str(error)
+        finally:
+            self.worker = None
+        if not self.cancelled.is_set():
+            self.events.put((event, (self, result)))
+
+    def request(self, action, expected, pcm=b""):
+        send_pcm(self.worker, pcm, action)
+        return self.read_reply(expected)
+
+    def read_reply(self, expected):
+        line = self.worker.stdout.readline()
+        if not line:
+            raise RuntimeError("Движок распознавания завершился до окончания обработки файла.")
+        reply = json.loads(line)
+        if reply["type"] != expected:
+            raise RuntimeError(reply.get("text", "Ошибка распознавания аудиофайла."))
+        return reply
+
+
 class Dictation:
     def __init__(self, start_hidden=False):
         self.events = Queue()
@@ -157,6 +230,8 @@ class Dictation:
         self.state = "loading"
         self.engine = None
         self.microphone = None
+        self.audio_job = None
+        self.selecting_audio = False
         self.listener = None
         self.listener_problem = ""
         self.listener_retry_at = 0.0
@@ -177,6 +252,7 @@ class Dictation:
         self.menu = QMenu()
         self.menu.addAction("Голосовой ввод", self.main.reveal)
         self.menu.addAction("Настройки", self.show_settings)
+        self.open_audio_action = self.menu.addAction("Распознать аудиофайл…", self.choose_audio_file)
         self.toggle_action = self.menu.addAction("Отключить диктовку", self.options.enabled.click)
         self.wake_action = self.menu.addAction("Голосовая активация", self.options.wake.click)
         self.wake_action.setCheckable(True)
@@ -321,6 +397,53 @@ class Dictation:
         except OSError as error:
             self.options.message(f"Не удалось открыть папку. {error}")
 
+    def choose_audio_file(self):
+        if self.command_test or self.selecting_audio or self.state not in ("idle", "recording"):
+            return
+        self.selecting_audio = True
+        self.sync_listener()
+        self.refresh()
+        try:
+            path, _ = QFileDialog.getOpenFileName(None, "Выберите аудиофайл", "", FILTER)
+        finally:
+            self.selecting_audio = False
+        if not path or self.state not in ("idle", "recording"):
+            self.sync_listener()
+            self.refresh()
+            return
+        self.open_audio_file(Path(path), self.panel.position or caret_position())
+
+    def open_audio_file(self, path, position):
+        if path.suffix.casefold() not in AUDIO_EXTENSIONS:
+            self.panel.display("", "idle", "Выберите аудиофайл поддерживаемого формата.", True)
+            self.panel.present(position)
+            self.sync_listener()
+            return
+        if self.microphone:
+            self.cancel_recording()
+        self.preview = ""
+        self.target = None
+        self.panel.elapsed = 0
+        self.panel.levels = [0]*11
+        self.audio_job = AudioFileJob(path, self.events)
+        self.set_state("file", "Распознаю аудиофайл…")
+        self.panel.present(position)
+        self.audio_job.start()
+
+    def handle_audio_event(self, kind, value):
+        job, result = value
+        if job is not self.audio_job:
+            return
+        if kind == "audio_progress":
+            self.set_state("file", f"Обработано {result // 60:02d}:{result % 60:02d} аудио…")
+            return
+        self.audio_job = None
+        if kind == "audio_done" and result:
+            self.finish_text(result, from_file=True)
+        else:
+            note = result if kind == "audio_error" else "В аудиофайле речь не обнаружена."
+            self.set_state("idle", note)
+
     def change_autostart(self, enabled):
         try:
             set_startup(enabled)
@@ -427,7 +550,7 @@ class Dictation:
         should_listen = self.command_test == "start" or (
             self.settings["enabled"] and self.settings["wake_enabled"]
         )
-        if self.state != "idle" or not should_listen:
+        if self.state != "idle" or not should_listen or self.selecting_audio:
             self.stop_listener()
         elif self.listener is None and (self.command_test or time.monotonic() >= self.listener_retry_at):
             self.session += 1
@@ -449,6 +572,8 @@ class Dictation:
             tooltip += f"\nОжидаю команду «{self.settings['wake_phrase']}»"
         elif self.settings["wake_enabled"] and active and self.listener_problem:
             tooltip += f"\n{self.listener_problem}"
+        elif active and not self.settings["wake_enabled"]:
+            tooltip += "\nГолосовая активация выключена"
         self.tray.setToolTip(tooltip)
         self.wake_action.setChecked(self.settings["wake_enabled"])
         self.wake_action.setEnabled(active)
@@ -457,7 +582,8 @@ class Dictation:
             "Микрофон включён. Идёт проверка." if self.command_test else
             "Микрофон включён. Ожидаю команду." if self.listener else
             self.listener_problem if active and self.settings["wake_enabled"] and self.listener_problem else
-            "При включении микрофон слушает команду локально, в том числе в трее."
+            "Ожидание команды приостановлено." if self.settings["wake_enabled"] else
+            "Голосовая активация выключена. Включите её для запуска диктовки голосом."
         )
         self.options.test_button.setText("Отменить проверку" if self.command_test else "Проверить команды")
         self.options.test_button.setEnabled(bool(self.command_test) or self.state == "idle")
@@ -466,8 +592,17 @@ class Dictation:
             field.setEnabled(not self.command_test)
         hint = f"Записать в приложение · {shortcut}" if active else "Включить диктовку в настройках"
         self.main.mic.set_icon("stop" if recording else "mic", "Завершить" if recording else hint)
-        self.main.mic.setEnabled(self.state != "working" and not self.command_test)
-        self.panel.display(self.preview, self.state, self.note, self.target is None)
+        can_open = self.state in ("idle", "recording") and not self.command_test and not self.selecting_audio
+        self.main.mic.setEnabled(can_open)
+        self.panel.attachment.setEnabled(can_open)
+        self.open_audio_action.setEnabled(can_open)
+        self.update_panel()
+
+    def update_panel(self):
+        note = self.note
+        if self.state == "recording" and not self.command_test:
+            note = f"Завершить голосом: «{self.recording_stop_phrase}»."
+        self.panel.display(self.preview, self.state, note, self.target is None)
 
     def set_state(self, state, note=""):
         self.state = state
@@ -523,6 +658,7 @@ class Dictation:
         self.sent_bytes = 0
         self.meter_bytes = 0
         self.stop_words = phrase_words(self.settings["stop_phrase"])
+        self.recording_stop_phrase = self.settings["stop_phrase"]
         self.before_stop = None
         self.engine.send("start", self.session)
         self.set_state("recording")
@@ -530,6 +666,10 @@ class Dictation:
             self.panel.present(position)
 
     def dismiss(self):
+        if self.audio_job:
+            self.audio_job.cancel()
+            self.audio_job = None
+            self.set_state("idle")
         if self.state == "recording":
             self.cancel_recording()
             self.set_state("idle")
@@ -580,6 +720,9 @@ class Dictation:
         if self.before_stop is not None:
             prefix = before_command(text, self.stop_words)
             text = self.before_stop if prefix is None else prefix
+        self.finish_text(text)
+
+    def finish_text(self, text, *, from_file=False):
         self.preview = text
         if not text:
             self.set_state("idle", "Речь не обнаружена.")
@@ -593,7 +736,9 @@ class Dictation:
             warning = ""
         except OSError:
             warning = " История не сохранена."
-        if self.target is None:
+        if from_file:
+            self.set_state("idle", "Аудиофайл распознан. Кнопка копирует весь текст." + warning)
+        elif self.target is None:
             self.set_state("idle", "Текст готов." + warning)
             self.panel.dismiss.start(7000)
         else:
@@ -625,6 +770,8 @@ class Dictation:
                 source, target, position = value
                 if source is not self.hotkey:
                     continue
+                if self.selecting_audio:
+                    continue
                 if self.command_test:
                     self.cancel_command_test()
                     continue
@@ -640,6 +787,8 @@ class Dictation:
                     continue
                 self.cancel_recording()
                 self.set_state("unavailable", f"TinyASR недоступен. {value}")
+            elif kind in ("audio_progress", "audio_error", "audio_done"):
+                self.handle_audio_event(kind, value)
             elif kind in ("heard", "error") and self.listener and value["id"] == self.listener.session:
                 if kind == "error":
                     self.listener_error(value["text"])
@@ -668,7 +817,7 @@ class Dictation:
                             self.stop_recording(before_stop=prefix)
                     elif not self.command_test:
                         self.preview = value["text"]
-                        self.panel.display(self.preview, self.state, "", self.target is None)
+                        self.update_panel()
                 elif kind == "result":
                     self._finish_result(value["text"])
                 elif kind == "error":
@@ -723,6 +872,8 @@ class Dictation:
 
     def close(self):
         self.timer.stop()
+        if self.audio_job:
+            self.audio_job.cancel()
         self.test_timeout.stop()
         self.command_test = None
         self.stop_listener()

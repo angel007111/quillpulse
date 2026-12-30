@@ -118,8 +118,7 @@ function openModel() {
         };
     }
 
-    function transcribe(pcm) {
-        if (!pcm.length) return "";
+    function openFile() {
         const file = withBytes(language, lang =>
             checked((error, size) => wasm.tinyasr_file_new(model, lang, 0, error, size))
         );
@@ -132,20 +131,23 @@ function openModel() {
             }
         }
 
-        try {
-            withPcm(pcm, (pointer, count) => {
-                wasm.tinyasr_file_push(file, pointer, count);
+        return {
+            push(pcm) {
+                withPcm(pcm, (pointer, count) => {
+                    wasm.tinyasr_file_push(file, pointer, count);
+                    drain();
+                });
+            },
+            finish() {
+                wasm.tinyasr_file_finish(file);
                 drain();
-            });
-            wasm.tinyasr_file_finish(file);
-            drain();
-        } finally {
-            wasm.tinyasr_file_free(file);
-        }
-        return formatWords(words);
+                return formatWords(words);
+            },
+            close: () => wasm.tinyasr_file_free(file),
+        };
     }
 
-    return { transcribe, openSession, close: () => wasm.tinyasr_free(model) };
+    return { openFile, openSession, close: () => wasm.tinyasr_free(model) };
 }
 
 function send(message) {
@@ -155,6 +157,7 @@ function send(message) {
 async function main() {
     const engine = openModel();
     let active;
+    let file;
     try {
         send({ type: "ready" });
         const requests = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
@@ -183,19 +186,40 @@ async function main() {
                     active.close();
                     active = undefined;
                     send({ id, type: "result", text });
+                } else if (action === "file_start") {
+                    file?.close();
+                    file = engine.openFile();
+                    send({ id, type: "started" });
+                } else if (action === "file_push" && file) {
+                    file.push(Buffer.from(pcm, "base64"));
+                    send({ id, type: "accepted" });
+                } else if (action === "file_finish" && file) {
+                    const text = file.finish();
+                    file.close();
+                    file = undefined;
+                    send({ id, type: "result", text });
                 } else if (action === "file") {
-                    send({ id, type: "result", text: engine.transcribe(Buffer.from(pcm, "base64")) });
+                    const oneShot = engine.openFile();
+                    try {
+                        oneShot.push(Buffer.from(pcm, "base64"));
+                        send({ id, type: "result", text: oneShot.finish() });
+                    } finally {
+                        oneShot.close();
+                    }
                 } else {
                     throw new Error("Сеанс распознавания недоступен.");
                 }
             } catch (error) {
                 active?.close();
                 active = undefined;
+                file?.close();
+                file = undefined;
                 send({ id, type: "error", text: error.message });
             }
         }
     } finally {
         active?.close();
+        file?.close();
         engine.close();
     }
 }

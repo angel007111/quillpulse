@@ -101,6 +101,14 @@ def glyph(p, name, color, x, y, size):
         p.drawRoundedRect(QRectF(8, 8, 13, 13), 3, 3)
         p.drawPolyline([QPointF(4, 16), QPointF(3, 15), QPointF(3, 4),
                         QPointF(4, 3), QPointF(15, 3), QPointF(16, 4)])
+    elif name == "clip":
+        path = QPainterPath(QPointF(9, 15))
+        path.lineTo(16.2, 7.8)
+        path.cubicTo(18.9, 5.1, 21.7, 8, 19.2, 10.4)
+        path.lineTo(11.9, 17.8)
+        path.cubicTo(7.7, 22, 2.4, 17.2, 6.7, 12.9)
+        path.lineTo(14.2, 5.3)
+        p.drawPath(path)
     p.restore()
 
 
@@ -215,6 +223,7 @@ class Overlay(Surface):
         self.cancel = Circle(self, "close", "Закрыть", self.hide if example else app.dismiss, 38, "island")
         self.more = Circle(self, "more", "Настройки", app.show_settings, 38, "island")
         self.action = Circle(self, "send", "Завершить и вставить", app.panel_action, 40, "action")
+        self.attachment = Circle(self, "clip", "Распознать аудиофайл", app.choose_audio_file, 38, "island")
         self.more.setHidden(example)
         self.setCursor(Qt.OpenHandCursor)
         self.drag_origin = None
@@ -236,6 +245,7 @@ class Overlay(Surface):
         self.setFixedWidth(width)
         self.cancel.move(width - (55 if self.example else 100), 12)
         self.more.move(width - 55, 12)
+        self.attachment.move(width - 145, 12)
         self.action.move(width - 72, 76)
         self.display(*self.content)
         if self.isVisible():
@@ -298,9 +308,12 @@ class Overlay(Surface):
     def display(self, text, state, note, local):
         self.content = text, state, note, local
         self.listening = state == "recording"
-        self.note = note
-        self.action.setVisible(not self.example and state != "working" and (self.listening or bool(text)))
-        self.cancel.set_icon("close", "Отменить диктовку" if self.listening else "Закрыть")
+        self.note = note if text or self.listening else ""
+        self.action.setVisible(not self.example and (self.listening or (state == "idle" and bool(text))))
+        self.attachment.setVisible(not self.example and state in ("idle", "recording"))
+        cancel_label = ("Отменить обработку файла" if state == "file" else
+                        "Отменить диктовку" if self.listening else "Закрыть")
+        self.cancel.set_icon("close", cancel_label)
         if self.listening:
             self.action.set_icon("send", "Завершить" if local else "Завершить и вставить")
         else:
@@ -310,27 +323,31 @@ class Overlay(Surface):
         self.spacing = max(metrics.height(), round(self.text_size * 1.5))
         self.baseline = 77 + metrics.ascent()
         body = text or ("Слушаю…" if self.listening else note)
-        layout = QTextLayout(body, self.face)
-        wrap = QTextOption()
-        wrap.setWrapMode(QTextOption.WrapAtWordBoundaryOrAnywhere)
-        layout.setTextOption(wrap)
-        layout.beginLayout()
-        self.lines = []
-        while (line := layout.createLine()).isValid():
-            line.setLineWidth(self.width()-126)
-            self.lines.append(body[line.textStart():line.textStart()+line.textLength()].rstrip())
-        layout.endLayout()
-        self.lines = self.lines[-4:]
-        if not text:
-            self.note = ""
+        self.lines = self.wrap(body, self.face, self.width()-126)[-4:]
+        self.note_lines = self.wrap(self.note, font(13), self.width()-74)
         height = 77 + max(round(92*self.scale), 38 + self.spacing * max(1, len(self.lines)))
-        if self.note:
-            height += 26
+        self.footer_baseline = height - 10
+        if self.note_lines:
+            height += 26 + 17 * (len(self.note_lines)-1)
         if height != self.height():
             self.setFixedHeight(height)
             if self.isVisible():
                 self.reposition()
         self.update()
+
+    @staticmethod
+    def wrap(text, face, width):
+        layout = QTextLayout(text, face)
+        wrap = QTextOption()
+        wrap.setWrapMode(QTextOption.WrapAtWordBoundaryOrAnywhere)
+        layout.setTextOption(wrap)
+        layout.beginLayout()
+        lines = []
+        while (line := layout.createLine()).isValid():
+            line.setLineWidth(width)
+            lines.append(text[line.textStart():line.textStart()+line.textLength()].rstrip())
+        layout.endLayout()
+        return lines
 
     def paintEvent(self, event):
         c = self.colors
@@ -354,10 +371,11 @@ class Overlay(Surface):
             y = self.baseline + (len(self.lines)-1)*self.spacing
             p.setPen(QPen(QColor(c["violet"]), 2))
             p.drawLine(x, y-self.text_size+3, x, y+3)
-        if self.note:
+        if self.note_lines:
             p.setFont(font(13))
             p.setPen(QColor(c["muted"]))
-            p.drawText(37, self.height()-36, p.fontMetrics().elidedText(self.note, Qt.ElideRight, self.width()-76))
+            for index, line in enumerate(self.note_lines):
+                p.drawText(37, self.footer_baseline + index*17, line)
 
 
 class ShortcutButton(QPushButton):
