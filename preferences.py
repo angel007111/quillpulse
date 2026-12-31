@@ -10,8 +10,10 @@ import subprocess
 import sys
 from uuid import uuid4
 import winreg
+from unicodedata import normalize
 
 from localization import APP_NAME, LANGUAGES, system_language, tr
+from speech_models import BY_LANGUAGE
 
 THEMES = {"system": "Системная", "light": "Светлая", "dark": "Тёмная"}
 CONFIG = Path(os.environ["LOCALAPPDATA"]) / "VoiceInput" / "settings.json"
@@ -23,8 +25,12 @@ DEFAULT_STOP_PHRASE = "Закончить диктовку"
 DEFAULT_COMMANDS = {
     "ru": {"wake_phrase": DEFAULT_PHRASE, "stop_phrase": DEFAULT_STOP_PHRASE},
     "en": {"wake_phrase": "Start dictation", "stop_phrase": "Stop dictation"},
+    "uk": {"wake_phrase": "Почати диктування", "stop_phrase": "Закінчити диктування"},
+    "fr": {"wake_phrase": "Démarrer la dictée", "stop_phrase": "Arrêter la dictée"},
+    "de": {"wake_phrase": "Diktat starten", "stop_phrase": "Diktat beenden"},
 }
-PHRASE_TOKEN = re.compile(r"[а-яёa-z0-9]+", re.IGNORECASE)
+EMPTY_COMMANDS = {"wake_phrase": "", "stop_phrase": ""}
+PHRASE_TOKEN = re.compile(r"[^\W_]+(?:['’][^\W_]+)*")
 PANEL_RANGES = {
     "panel_size": (80, 160, 100),
     "transparency": (0, 70, 0),
@@ -33,16 +39,22 @@ PANEL_RANGES = {
 
 
 def phrase_words(text):
-    return PHRASE_TOKEN.findall(text.casefold().replace("ё", "е"))
+    return PHRASE_TOKEN.findall(command_text(text))
+
+
+def command_text(text):
+    return normalize("NFC", text).casefold().replace("ё", "е").replace("’", "'")
 
 
 def before_command(text, command):
     """Return the transcript prefix when the final words match the command."""
+    if not command:
+        return None
     matches = list(PHRASE_TOKEN.finditer(text))
     tail = matches[-len(command):]
     if len(tail) != len(command) or not tail:
         return None
-    heard = [word.group().casefold().replace("ё", "е") for word in tail]
+    heard = [command_text(word.group()) for word in tail]
     if command == phrase_words(DEFAULT_STOP_PHRASE) and heard[0] in ("закончи", "закончик"):
         # TinyASR can add a final consonant or drop the infinitive ending.
         heard[0] = command[0]
@@ -84,11 +96,14 @@ def load_commands(data):
     stored = data.get("commands")
     stored = stored if isinstance(stored, dict) else {}
     commands = {}
-    for language, defaults in DEFAULT_COMMANDS.items():
+    for language in BY_LANGUAGE:
+        if language not in DEFAULT_COMMANDS and language not in stored:
+            continue
+        defaults = DEFAULT_COMMANDS.get(language, EMPTY_COMMANDS)
         existing = stored.get(language, data if language == "ru" else {})
         existing = existing if isinstance(existing, dict) else {}
         commands[language] = {
-            key: existing[key].strip() if valid_phrase(existing.get(key)) else default
+            key: existing[key].strip() if valid_phrase(existing.get(key)) or existing.get(key) == "" else default
             for key, default in defaults.items()
         }
     return commands
@@ -109,7 +124,7 @@ def load_settings():
     if not isinstance(ui_language, str) or ui_language not in LANGUAGES:
         ui_language = default_language
     speech_language = data.get("speech_language")
-    if not isinstance(speech_language, str) or speech_language not in LANGUAGES:
+    if not isinstance(speech_language, str) or speech_language not in BY_LANGUAGE:
         speech_language = default_language
     commands = load_commands(data)
     position = data.get("panel_position")
@@ -129,6 +144,7 @@ def load_settings():
         "wake_enabled": data.get("wake_enabled") is True,
         "hotkey": tuple(shortcut) if valid_hotkey(shortcut) else DEFAULT_HOTKEY,
         "history": folder if isinstance(folder, str) and Path(folder).is_absolute() else str(default_history(legacy=bool(data))),
+        "history_enabled": data.get("history_enabled") is not False,
         "theme": theme if isinstance(theme, str) and theme in THEMES else "system",
         "enabled": data.get("enabled") is not False,
     }

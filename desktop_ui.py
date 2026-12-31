@@ -1,5 +1,7 @@
 """Neon desktop surfaces and settings. Geometry is in Qt logical pixels."""
 
+from pathlib import Path
+
 from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QColor, QFont, QFontMetrics, QLinearGradient, QPainter, QPainterPath,
@@ -7,11 +9,13 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QHBoxLayout, QLabel,
-    QComboBox, QLineEdit, QProgressBar, QPushButton, QSlider, QStackedWidget, QSystemTrayIcon, QTextEdit, QVBoxLayout, QWidget,
+    QComboBox, QDialog, QFileDialog, QLineEdit, QProgressBar, QPushButton, QSlider, QStackedWidget,
+    QSystemTrayIcon, QTextEdit, QVBoxLayout, QWidget,
 )
 
 from localization import APP_NAME, LANGUAGES, tr
 from preferences import DEFAULT_HOTKEY, PANEL_RANGES, THEMES, hotkey_label, valid_hotkey
+from speech_models import BASE_MODEL, BY_LANGUAGE, installed, language_label, ordered_languages
 from windows_io import audio_level, place_panel
 
 
@@ -460,11 +464,88 @@ class Switch(QCheckBox):
             p.drawRoundedRect(QRectF(self.width()-44, 4, 43, 26), 13, 13)
 
 
+class ModelDialog(QDialog):
+    def __init__(self, app, parent):
+        super().__init__(parent)
+        self.app = app
+        self.transferring = False
+        self.setObjectName("speechModels")
+        self.setWindowTitle(tr("Языки диктовки"))
+        self.setMinimumWidth(410)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(22, 20, 22, 20)
+        layout.setSpacing(10)
+        layout.addWidget(QLabel(tr("Выберите язык для загрузки")))
+        self.languages = QComboBox()
+        self.languages.setAccessibleName(tr("Языки диктовки"))
+        for code in ordered_languages():
+            if BY_LANGUAGE[code] != BASE_MODEL:
+                self.languages.addItem(language_label(code), code)
+        self.languages.currentIndexChanged.connect(self.update_selection)
+        layout.addWidget(self.languages)
+        self.note = QLabel()
+        self.note.setObjectName("path")
+        self.note.setTextFormat(Qt.PlainText)
+        self.note.setWordWrap(True)
+        layout.addWidget(self.note)
+        self.progress = QProgressBar()
+        self.progress.setAccessibleName(tr("Загрузка модели…"))
+        self.progress.hide()
+        layout.addWidget(self.progress)
+        actions = QHBoxLayout()
+        self.download = QPushButton(tr("Скачать"))
+        self.download.clicked.connect(lambda: app.get_model(self.languages.currentData()))
+        self.import_file = QPushButton(tr("Открыть файл модели…"))
+        self.import_file.clicked.connect(self.choose_file)
+        close = QPushButton(tr("Закрыть"))
+        close.clicked.connect(self.close)
+        actions.addWidget(self.download)
+        actions.addWidget(self.import_file)
+        actions.addStretch()
+        actions.addWidget(close)
+        layout.addLayout(actions)
+        self.update_selection()
+
+    def choose_file(self):
+        path, _ = QFileDialog.getOpenFileName(self, tr("Открыть файл модели…"), "", tr("Модель TinyASR (*.tzf.gz)"))
+        if path:
+            self.app.get_model(self.languages.currentData(), Path(path))
+
+    def update_selection(self):
+        language = self.languages.currentData()
+        ready = installed(language)
+        self.download.setEnabled(not self.transferring and not ready)
+        self.import_file.setEnabled(not self.transferring and not ready)
+        if not self.transferring:
+            self.note.setText(
+                tr("Установлен. Выберите его в списке «Язык распознавания».") if ready else
+                tr("Размер загрузки — {size:.1f} МБ. После установки язык работает офлайн.",
+                   size=BY_LANGUAGE[language].size / 1_000_000)
+            )
+
+    def start_transfer(self):
+        self.transferring = True
+        self.languages.setEnabled(False)
+        self.progress.setValue(0)
+        self.progress.show()
+        self.note.setText(tr("Устанавливаю модель…"))
+        self.update_selection()
+
+    def finish_transfer(self, error):
+        self.transferring = False
+        self.languages.setEnabled(True)
+        self.progress.hide()
+        self.update_selection()
+        if error:
+            self.note.setText(tr("Не удалось установить модель. {error}", error=error))
+
+
 class Settings(Surface):
     command_test_closed = Signal()
 
     def __init__(self, app):
         super().__init__(tr("Настройки голосового ввода"), Qt.Tool)
+        self.app = app
         self.setFixedWidth(448)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(37, 29, 37, 32)
@@ -539,6 +620,10 @@ class Settings(Surface):
         self.startup = Switch(tr("Запускать с Windows в трее"), self)
         self.startup.clicked.connect(app.change_autostart)
         layout.addWidget(self.startup)
+        self.history_enabled = Switch(tr("Сохранять историю"), self)
+        self.history_enabled.setChecked(app.settings["history_enabled"])
+        self.history_enabled.clicked.connect(app.change_history_enabled)
+        layout.addWidget(self.history_enabled)
         history = row()
         history.addWidget(QLabel(tr("Папка истории")), 1)
         history.addWidget(button(tr("Выбрать…"), app.choose_folder))
@@ -603,7 +688,15 @@ class Settings(Surface):
         drag_tip.setWordWrap(True)
         layout.addWidget(drag_tip)
         layout.addSpacing(6)
-        self.speech_language = self.language_picker(row(), tr("Язык распознавания"), app.settings["speech_language"])
+        self.models = ModelDialog(app, self)
+        language_row = row()
+        self.speech_language = self.language_picker(language_row, tr("Язык распознавания"), app.settings["speech_language"],
+                                                    languages={})
+        self.speech_language.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.speech_language.setMinimumContentsLength(12)
+        self.speech_language.setMaximumWidth(195)
+        self.reload_speech_languages()
+        language_row.addWidget(button(tr("Языки…"), self.models.open))
         self.speech_language.activated.connect(lambda _: app.change_speech_language(self.speech_language.currentData()))
         self.wake = Switch(tr("Голосовая активация"), self)
         self.wake.setChecked(app.settings["wake_enabled"])
@@ -622,6 +715,7 @@ class Settings(Surface):
             field = QLineEdit(app.commands[key])
             field.setMaxLength(64)
             field.setAccessibleName(label)
+            field.setPlaceholderText(tr("Задайте фразу"))
             field.editingFinished.connect(lambda key=key: app.change_phrase(key))
             command.addWidget(field, 1)
             self.command_fields[key] = field
@@ -655,15 +749,23 @@ class Settings(Surface):
         bottom.addStretch()
         bottom.addWidget(button(tr("Выйти"), QApplication.quit))
 
-    def language_picker(self, layout, label, active):
+    def language_picker(self, layout, label, active, languages=LANGUAGES):
         layout.addWidget(QLabel(label), 1)
         picker = QComboBox()
         picker.setAccessibleName(label)
-        for language, name in LANGUAGES.items():
+        for language, name in languages.items():
             picker.addItem(name, language)
         picker.setCurrentIndex(picker.findData(active))
         layout.addWidget(picker)
         return picker
+
+    def reload_speech_languages(self):
+        active = self.app.settings["speech_language"]
+        self.speech_language.clear()
+        for language in ordered_languages():
+            if installed(language):
+                self.speech_language.addItem(language_label(language), language)
+        self.speech_language.setCurrentIndex(self.speech_language.findData(active))
 
     def set_placement(self, point):
         self.placement.setText(tr("У курсора") if point is None else tr("Позиция закреплена"))
@@ -717,6 +819,7 @@ class Settings(Surface):
         self.example.colors = colors
         self.example.update()
         self.setStyleSheet("""
+            QDialog#speechModels { background: %(sheet)s; }
             QLabel { color: %(ink)s; }
             QLabel#path { color: %(muted)s; font-size: 13px; }
             QLabel#hint { color: %(violet)s; font-size: 13px; }

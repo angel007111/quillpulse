@@ -1,8 +1,9 @@
-"""Offline Russian dictation for Windows."""
+"""Offline dictation for Windows."""
 
 import argparse
 import base64
 from contextlib import closing
+from http.client import HTTPException
 import json
 import os
 from pathlib import Path
@@ -21,11 +22,12 @@ from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QSystemTrayIcon
 
 from audio_files import AUDIO_EXTENSIONS, DecodeStatus, audio_filter, pcm_chunks
 from desktop_ui import DARK, LIGHT, Launcher, Overlay, Settings, font
-from localization import APP_NAME, LANGUAGES, interface_language, set_interface_language, tr
+from localization import APP_NAME, interface_language, set_interface_language, tr
 from preferences import (
-    THEMES, before_command, hotkey_label, load_settings, phrase_words, save_settings, save_transcript,
+    EMPTY_COMMANDS, THEMES, before_command, hotkey_label, load_settings, phrase_words, save_settings, save_transcript,
     set_startup, startup_enabled, system_dark, valid_phrase,
 )
+from speech_models import BY_LANGUAGE, install_model, installed, model_path
 from windows_io import (
     GlobalHotkey, MAX_SECONDS, Microphone, SAMPLE_RATE, audio_level, caret_position,
     close_handle, input_target, insert_text, keys_released, lock_instance,
@@ -33,6 +35,8 @@ from windows_io import (
 
 
 ROOT = Path(sys.executable if getattr(sys, "frozen", False) else __file__).resolve().parent
+PAYLOAD = Path(os.environ.get("VOICEINPUT_PAYLOAD", ROOT))
+ASSETS = ROOT / "assets" if (ROOT / "assets" / "tinyasr.wasm").is_file() else PAYLOAD / "assets"
 CHUNK_BYTES = SAMPLE_RATE * 2 * 4 // 10
 BYTES_PER_SECOND = SAMPLE_RATE * 2
 
@@ -90,34 +94,32 @@ class WakeListener:
             pass
 
 
-def start_worker():
-    payload = Path(os.environ["VOICEINPUT_PAYLOAD"]) if "VOICEINPUT_PAYLOAD" in os.environ else ROOT
-    bundled_node = payload / "runtime" / "node.exe"
+def start_worker(language="ru"):
+    bundled_node = PAYLOAD / "runtime" / "node.exe"
     node = str(bundled_node) if bundled_node.is_file() else shutil.which("node.exe")
     if not node:
         raise RuntimeError(tr("Локальный движок Node.js недоступен."))
-    assets = payload / "assets"
-    if not (assets / "en-ru-uk.tzf.gz").is_file():
-        raise RuntimeError(tr("Файлы модели отсутствуют. Проверьте папку assets."))
     script = Path(__file__).resolve().with_name("tinyasr-worker.cjs")
     return subprocess.Popen(
-        [node, str(script), str(assets), interface_language()],
+        [node, str(script), str(ASSETS), interface_language(), str(model_path(language, ASSETS))],
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
         text=True, encoding="utf-8", creationflags=subprocess.CREATE_NO_WINDOW,
     )
 
 
-def send_pcm(worker, pcm, action="file", session=None, language=None):
+def send_pcm(worker, pcm, action="file", session=None, language=None, model=None):
     request = {"action": action, "id": session, "pcm": base64.b64encode(pcm).decode("ascii")}
     if language:
         request["language"] = language
+    if model:
+        request["model"] = str(model)
     worker.stdin.write(json.dumps(request) + "\n")
     worker.stdin.flush()
 
 
 class Engine:
-    def __init__(self, events):
-        self.worker = start_worker()
+    def __init__(self, events, language="ru"):
+        self.worker = start_worker(language)
         self.requests = Queue()
         self.events = events
         self.closed = False
@@ -147,8 +149,8 @@ class Engine:
             self.worker.stdout.close()
             self.worker.wait()
 
-    def send(self, action, session, pcm=b"", *, language=None):
-        self.requests.put((pcm, action, session, language))
+    def send(self, action, session, pcm=b"", *, language=None, model=None):
+        self.requests.put((pcm, action, session, language, model))
 
     def close(self):
         if not self.closed:
@@ -187,7 +189,7 @@ class AudioFileJob:
                     raise ValueError(tr("В файле нет читаемых аудиофрагментов."))
                 if self.cancelled.is_set():
                     return
-                with start_worker() as worker:
+                with start_worker(self.language) as worker:
                     self.worker = worker
                     try:
                         if self.cancelled.is_set():
@@ -235,9 +237,12 @@ class Dictation:
         self.events = Queue()
         self.settings = load_settings()
         set_interface_language(self.settings["ui_language"])
+        if not installed(self.settings["speech_language"]):
+            self.settings["speech_language"] = self.settings["ui_language"]
         self.restart = False
         self.state = "loading"
         self.engine = None
+        self.pending_language = None
         self.microphone = None
         self.audio_job = None
         self.selecting_audio = False
@@ -280,7 +285,7 @@ class Dictation:
             self.options.message(tr("Комбинация занята. Нажмите на неё и выберите другую."))
             self.options.reveal()
         try:
-            self.engine = Engine(self.events)
+            self.engine = Engine(self.events, self.settings["speech_language"])
         except (OSError, RuntimeError) as error:
             self.set_state("unavailable", str(error))
             self.panel.present(caret_position())
@@ -333,7 +338,7 @@ class Dictation:
 
     @property
     def commands(self):
-        return self.settings["commands"][self.settings["speech_language"]]
+        return self.settings["commands"].get(self.settings["speech_language"], EMPTY_COMMANDS)
 
     def change_interface_language(self, language):
         if language == self.settings["ui_language"]:
@@ -350,20 +355,58 @@ class Dictation:
         )
 
     def change_speech_language(self, language):
-        if language == self.settings["speech_language"]:
+        current = self.settings["speech_language"]
+        if language == current:
             return
-        if self.state == "idle" and not self.command_test and not self.selecting_audio:
-            if self.save_preference("speech_language", language):
-                self.stop_listener()
-                for key, field in self.options.command_fields.items():
-                    field.setText(self.commands[key])
-                self.sync_listener()
-                self.refresh()
-        else:
+        self.options.speech_language.setCurrentIndex(self.options.speech_language.findData(current))
+        if self.state != "idle" or self.command_test or self.selecting_audio:
             self.options.message(tr("Дождитесь окончания обработки, чтобы сменить язык."))
-        self.options.speech_language.setCurrentIndex(
-            self.options.speech_language.findData(self.settings["speech_language"])
-        )
+            return
+        self.stop_listener()
+        self.session += 1
+        self.pending_language = language
+        self.set_state("loading", tr("Загрузка модели…"))
+        self.select_model(language)
+
+    def select_model(self, language):
+        try:
+            model = model_path(language, ASSETS)
+        except RuntimeError as error:
+            self.pending_language = None
+            self.options.message(str(error))
+            self.set_state("idle")
+            return
+        self.engine.send("select", self.session, language=language, model=model)
+
+    def finish_language_change(self, error=None):
+        language, self.pending_language = self.pending_language, None
+        if error:
+            self.options.message(tr("Не удалось открыть языковую модель. {error}", error=error))
+        elif self.save_preference("speech_language", language):
+            self.options.reload_speech_languages()
+            for key, field in self.options.command_fields.items():
+                field.setText(self.commands[key])
+            self.options.message("")
+        else:
+            # Keep the active engine and the last saved language in sync.
+            self.session += 1
+            self.select_model(self.settings["speech_language"])
+        self.set_state("idle")
+
+    def get_model(self, language, source=None):
+        pack = BY_LANGUAGE[language]
+        dialog = self.options.models
+        dialog.start_transfer()
+
+        def transfer():
+            try:
+                install_model(pack, source, lambda n: self.events.put(("model_progress", n * 100 // pack.size)))
+            except (OSError, ValueError, HTTPException) as error:
+                self.events.put(("model_done", str(error)))
+            else:
+                self.events.put(("model_done", None))
+
+        Thread(target=transfer, daemon=True).start()
 
     def pin_panel(self, position):
         self.save_preference("panel_position", position)
@@ -425,6 +468,10 @@ class Dictation:
             QMenu::item { padding: 7px 14px; border-radius: 9px; }
             QMenu::item:selected { background: %(soft)s; }
         """ % palette)
+
+    def change_history_enabled(self, enabled):
+        if not self.save_preference("history_enabled", enabled):
+            self.options.history_enabled.setChecked(self.settings["history_enabled"])
 
     def choose_folder(self):
         current = Path(self.settings["history"])
@@ -521,7 +568,7 @@ class Dictation:
     def change_phrase(self, key):
         field = self.options.command_fields[key]
         phrase = " ".join(field.text().split())
-        if not valid_phrase(phrase):
+        if phrase and not valid_phrase(phrase):
             self.options.message(tr("Введите от одного до шести слов."))
         elif phrase != self.commands[key]:
             language = self.settings["speech_language"]
@@ -538,7 +585,7 @@ class Dictation:
         if self.command_test:
             self.cancel_command_test()
             return
-        if self.state != "idle":
+        if self.state != "idle" or not all(self.commands.values()):
             return
         self.options.message("")
         self.stop_listener()
@@ -596,7 +643,7 @@ class Dictation:
 
     def sync_listener(self):
         should_listen = self.command_test == "start" or (
-            self.settings["enabled"] and self.settings["wake_enabled"]
+            self.settings["enabled"] and self.settings["wake_enabled"] and self.commands["wake_phrase"]
         )
         if self.state != "idle" or not should_listen or self.selecting_audio:
             self.stop_listener()
@@ -630,12 +677,14 @@ class Dictation:
         self.options.wake_status.setText(
             tr("Микрофон включён. Идёт проверка.") if self.command_test else
             tr("Микрофон включён. Ожидаю команду.") if self.listener else
+            tr("Задайте фразу запуска для этого языка.") if active and not self.commands["wake_phrase"] else
             self.listener_problem if active and self.settings["wake_enabled"] and self.listener_problem else
             tr("Ожидание команды приостановлено.") if self.settings["wake_enabled"] else
             tr("Голосовая активация выключена. Включите её для запуска диктовки голосом.")
         )
         self.options.test_button.setText(tr("Отменить проверку") if self.command_test else tr("Проверить команды"))
-        self.options.test_button.setEnabled(bool(self.command_test) or self.state == "idle")
+        self.options.test_button.setEnabled(bool(self.command_test) or
+                                            (self.state == "idle" and all(self.commands.values())))
         self.options.test_meter.setVisible(bool(self.command_test))
         can_change_language = self.state == "idle" and not self.command_test and not self.selecting_audio
         self.options.ui_language.setEnabled(can_change_language)
@@ -653,7 +702,7 @@ class Dictation:
 
     def update_panel(self):
         note = self.note
-        if self.state == "recording" and not self.command_test:
+        if self.state == "recording" and not self.command_test and self.recording_stop_phrase:
             note = tr("Завершить голосом: «{phrase}».", phrase=self.recording_stop_phrase)
         self.panel.display(self.preview, self.state, note, self.target is None)
 
@@ -784,11 +833,12 @@ class Dictation:
         self.last_text = text
         self.options.result.setPlainText(text)
         self.options.copy.setEnabled(True)
-        try:
-            save_transcript(self.settings["history"], text)
-            warning = ""
-        except OSError:
-            warning = tr(" История не сохранена.")
+        warning = ""
+        if self.settings["history_enabled"]:
+            try:
+                save_transcript(self.settings["history"], text)
+            except OSError:
+                warning = tr(" История не сохранена.")
         if from_file:
             status = tr("Аудиофайл распознан. Кнопка копирует весь текст.")
             if skipped_audio:
@@ -822,6 +872,13 @@ class Dictation:
             kind, value = self.events.get_nowait()
             if kind == "ready":
                 self.set_state("idle")
+            elif kind in ("selected", "error") and self.pending_language and value.get("id") == self.session:
+                self.finish_language_change(value.get("text") if kind == "error" else None)
+            elif kind == "model_progress":
+                self.options.models.progress.setValue(value)
+            elif kind == "model_done":
+                self.options.models.finish_transfer(value)
+                self.options.reload_speech_languages()
             elif kind == "toggle":
                 source, target, position = value
                 if source is not self.hotkey:
@@ -838,6 +895,7 @@ class Dictation:
                 else:
                     self.start_recording(target, position)
             elif kind == "fatal":
+                self.pending_language = None
                 if self.command_test:
                     self.finish_command_test(tr("TinyASR недоступен. {error}", error=value), state="unavailable")
                     continue
@@ -951,7 +1009,7 @@ def transcribe_wav(path, language="ru"):
         if wav.getnframes() > MAX_SECONDS * SAMPLE_RATE:
             raise ValueError(tr("Максимальная длительность WAV — 2 минуты."))
         pcm = wav.readframes(wav.getnframes())
-    with start_worker() as worker:
+    with start_worker(language) as worker:
         try:
             ready = json.loads(worker.stdout.readline())
             if ready["type"] != "ready":
@@ -969,7 +1027,7 @@ def main():
     set_interface_language(load_settings()["ui_language"])
     parser = argparse.ArgumentParser(description=APP_NAME)
     parser.add_argument("--wav", type=Path, help=tr("распознать WAV и вывести текст"))
-    parser.add_argument("--language", choices=LANGUAGES, default="ru", help=tr("язык распознавания WAV"))
+    parser.add_argument("--language", choices=BY_LANGUAGE, default="ru", metavar="LANG", help=tr("язык распознавания WAV"))
     parser.add_argument("--tray", action="store_true", help=tr("запуститься в трее"))
     args = parser.parse_args()
     if args.wav:

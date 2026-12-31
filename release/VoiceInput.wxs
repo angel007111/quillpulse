@@ -21,6 +21,7 @@
               <File Id="DesktopUi" Source="$(var.Stage)\desktop_ui.py" />
               <File Id="Localization" Source="$(var.Stage)\localization.py" />
               <File Id="Preferences" Source="$(var.Stage)\preferences.py" />
+              <File Id="SpeechModels" Source="$(var.Stage)\speech_models.py" />
               <File Id="VoiceInput" Source="$(var.Stage)\voice_input.py" />
               <File Id="WindowsIo" Source="$(var.Stage)\windows_io.py" />
               <File Id="Worker" Source="$(var.Stage)\tinyasr-worker.cjs" />
@@ -33,6 +34,12 @@
                 <RegistryValue Root="HKCU" Key="Software\VoiceInput PC\Installer" Name="Assets"
                                Type="integer" Value="1" KeyPath="yes" />
                 <File Id="ApplicationIcon" Source="$(var.Stage)\assets\app.ico" />
+                <File Id="TinyAsr" Source="$(var.Stage)\assets\tinyasr.wasm" />
+                <File Id="TinyAsrSimd" Source="$(var.Stage)\assets\tinyasr-relaxed.wasm" />
+                <File Id="BaseSpeechModel" Source="$(var.Stage)\assets\en-ru-uk.tzf.gz" />
+                <File Id="SileroModel" Source="$(var.Stage)\assets\silero_vad.onnx.gz" />
+                <File Id="TinyAsrLicense" Source="$(var.Stage)\assets\LICENSE" />
+                <File Id="SileroLicense" Source="$(var.Stage)\assets\LICENSE.silero" />
                 <RemoveFolder Id="RemoveIconDirectory" On="uninstall" />
               </Component>
             </Directory>

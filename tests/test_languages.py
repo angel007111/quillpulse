@@ -35,6 +35,12 @@ class LanguageTests(unittest.TestCase):
             "This is an example.",
         )
 
+    def test_french_accents_in_stop_command(self):
+        self.assertEqual(
+            before_command("Bonjour. Arrêter la dictée !", phrase_words("Arrêter la dictée")),
+            "Bonjour.",
+        )
+
     def test_localized_messages_keep_custom_words(self):
         self.addCleanup(set_interface_language, "ru")
         set_interface_language("en")

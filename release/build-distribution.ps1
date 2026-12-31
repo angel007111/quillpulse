@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory = $true)][string]$WixPath,
-    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '1.1.0'
+    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '1.2.0'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -14,9 +14,11 @@ $manifestPath = Join-Path $PSScriptRoot 'dependencies.json'
 $manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding utf8 | ConvertFrom-Json
 foreach ($dependency in $manifest.common) {
     $local = Join-Path $root $dependency.target
-    if ((Test-Path -LiteralPath $local) -and (Get-FileHash -LiteralPath $local).Hash -ne $dependency.sha256) {
-        throw "The local file does not match the release manifest: $($dependency.target)"
+    if (-not (Test-Path -LiteralPath $local -PathType Leaf) -or
+        (Get-FileHash -LiteralPath $local).Hash -ne $dependency.sha256) {
+        throw "Run setup-assets.ps1 to prepare the bundled file: $($dependency.target)"
     }
+    Copy-Item -LiteralPath $local -Destination (Join-Path $portable $dependency.target)
 }
 
 $compiler = Join-Path $env:SystemRoot 'Microsoft.NET\Framework\v4.0.30319\csc.exe'
@@ -27,7 +29,7 @@ $references = @('/reference:System.IO.Compression.dll','/reference:System.IO.Com
 & $compiler /nologo /target:winexe /platform:anycpu /optimize+ /codepage:65001 @references "/win32icon:$icon" "/out:$launcher" $source
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-foreach ($name in 'audio_files.py','desktop_ui.py','localization.py','preferences.py','voice_input.py','windows_io.py','tinyasr-worker.cjs','README.md','README.en.md') {
+foreach ($name in 'audio_files.py','desktop_ui.py','localization.py','preferences.py','speech_models.py','voice_input.py','windows_io.py','tinyasr-worker.cjs','README.md','README.en.md') {
     Copy-Item -LiteralPath (Join-Path $root $name) -Destination $portable
 }
 Copy-Item -LiteralPath $icon -Destination $assets

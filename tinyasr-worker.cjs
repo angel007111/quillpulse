@@ -16,7 +16,7 @@ function formatWords(words) {
     return words.map((word, index) => (index && !word.join ? " " : "") + word.text).join("").trim();
 }
 
-function openModel() {
+function openModel(modelPath) {
     const relaxed = asset("tinyasr-relaxed.wasm");
     const binary = WebAssembly.validate(relaxed) ? relaxed : asset("tinyasr.wasm");
     const { exports: wasm } = new WebAssembly.Instance(new WebAssembly.Module(binary), {
@@ -56,7 +56,7 @@ function openModel() {
         });
     }
 
-    const model = withBytes(gunzipSync(asset("en-ru-uk.tzf.gz")), (asr, asrLength) =>
+    const model = withBytes(gunzipSync(fs.readFileSync(modelPath)), (asr, asrLength) =>
         withBytes(gunzipSync(asset("silero_vad.onnx.gz")), (vad, vadLength) =>
             checked((error, size) => wasm.tinyasr_load(asr, asrLength, vad, vadLength, error, size))
         )
@@ -157,7 +157,8 @@ function send(message) {
 }
 
 async function main() {
-    const engine = openModel();
+    let modelPath = process.argv[4] || path.join(assets, "en-ru-uk.tzf.gz");
+    let engine = openModel(modelPath);
     let active;
     let file;
     try {
@@ -169,10 +170,29 @@ async function main() {
                 const request = JSON.parse(line);
                 id = request.id;
                 const { action = "file", pcm = "" } = request;
-                const language = Buffer.from((request.language === "en" ? "en" : "ru") + "\0");
+                const language = Buffer.from((request.language || "ru") + "\0");
                 if (typeof pcm !== "string") throw new Error(message("Ожидаются данные PCM.", "Expected PCM audio."));
-                if (action === "start") {
+                if (action === "select") {
+                    if (active || file) throw new Error(message("Сеанс распознавания ещё активен.",
+                        "A recognition session is still active."));
+                    if (request.model !== modelPath) {
+                        const candidate = openModel(request.model);
+                        try {
+                            candidate.openSession(language).close();
+                        } catch (error) {
+                            candidate.close();
+                            throw error;
+                        }
+                        engine.close();
+                        engine = candidate;
+                        modelPath = request.model;
+                    } else {
+                        engine.openSession(language).close();
+                    }
+                    send({ id, type: "selected" });
+                } else if (action === "start") {
                     active?.close();
+                    active = undefined;
                     active = engine.openSession(language);
                     send({ id, type: "started" });
                 } else if (action === "cancel") {
@@ -191,6 +211,7 @@ async function main() {
                     send({ id, type: "result", text });
                 } else if (action === "file_start") {
                     file?.close();
+                    file = undefined;
                     file = engine.openFile(language);
                     send({ id, type: "started" });
                 } else if (action === "file_push" && file) {

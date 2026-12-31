@@ -25,12 +25,6 @@ internal static class Launcher
         return Russian ? ru : en;
     }
 
-    private static string DependencyLabel(string name)
-    {
-        if (name == "Модель речи") return Text(name, "speech model");
-        if (name == "Лицензия TinyASR") return Text(name, "TinyASR license");
-        return name;
-    }
     [DllImport("kernel32.dll")]
     private static extern IntPtr GetCurrentProcess();
     [DllImport("kernel32.dll", SetLastError = true)]
@@ -67,7 +61,7 @@ internal static class Launcher
             {
                 var entries = new JavaScriptSerializer().Deserialize<Dictionary<string, Dependency[]>>(
                     Encoding.UTF8.GetString(manifest));
-                var dependencies = entries[arch].Concat(entries["common"]).ToArray();
+                var dependencies = entries[arch];
                 if (prepareOnly)
                     Download(runtime, payload, dependencies,
                              message => File.AppendAllText(preparationLog, message + Environment.NewLine));
@@ -125,8 +119,8 @@ internal static class Launcher
             var label = new Label
             {
                 Left = 18, Top = 18, Width = 395, Height = 52,
-                Text = Text("Первый запуск. Загружаю модель и компоненты для работы офлайн.",
-                            "First launch. Downloading the model and components for offline use.")
+                Text = Text("Первый запуск. Загружаю компоненты Windows для работы офлайн.",
+                            "First launch. Downloading the Windows components for offline use.")
             };
             var indicator = new ProgressBar
             {
@@ -179,13 +173,13 @@ internal static class Launcher
                     {
                         var dependency = dependencies[i];
                         status(String.Format(Text("Загрузка {0} из {1}. {2}", "Downloading {0} of {1}. {2}"),
-                                             i+1, dependencies.Length, DependencyLabel(dependency.name)));
+                                             i+1, dependencies.Length, dependency.name));
                         client.DownloadFile(new Uri(dependency.url), download);
                         using (var file = File.OpenRead(download))
                         {
                             if (!String.Equals(Hash(file), dependency.sha256, StringComparison.OrdinalIgnoreCase))
                                 throw new IOException(Text("Контрольная сумма не совпала. ", "Checksum mismatch. ") +
-                                                      DependencyLabel(dependency.name));
+                                                      dependency.name);
                         }
                         string target = SafePath(staging, dependency.target);
                         if (dependency.kind == "file")

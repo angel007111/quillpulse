@@ -4,7 +4,9 @@
 
 [![Download QuillPulse for Windows](https://img.shields.io/github/v/release/angel007111/quillpulse?label=Windows%20Download&logo=github&style=for-the-badge)](https://github.com/angel007111/quillpulse/releases/latest)
 
-QuillPulse is a free offline voice input app for Windows, based on TinyASR. Dictate into the active text field, or open a local audio file and copy its transcription. The interface and recognition language can be set independently to English or Russian.
+QuillPulse is a free offline voice input app for Windows, based on TinyASR. Dictate into the active text field or transcribe a local audio file. English, Russian and Ukrainian speech are available out of the box. Download French, German, Spanish and other languages in Settings.
+
+![QuillPulse dictation panel and French language download](https://raw.githubusercontent.com/angel007111/quillpulse/v1.2.0/docs/images/quillpulse-en.png)
 
 ## Download
 
@@ -15,7 +17,7 @@ The [latest release](https://github.com/angel007111/quillpulse/releases/latest) 
 | `*-Windows-Portable.zip` | Extract the whole folder somewhere writable. Double-click `QuillPulse.exe`. |
 | `*-Windows.msi` | Install for your Windows account. Open **QuillPulse** from the Start menu. |
 
-Both packages select native dependencies for Windows x64 (Intel or AMD) or Windows ARM64. The first launch needs an internet connection to download the local model and supporting components. After setup, dictation and file transcription run offline.
+Both packages select native dependencies for Windows x64 (Intel or AMD) or Windows ARM64. The first launch uses the internet to download the Windows runtime components. The base speech model and engine are included. After setup, dictation and file transcription run offline.
 
 ## Dictation
 
@@ -25,12 +27,15 @@ Both packages select native dependencies for Windows x64 (Intel or AMD) or Windo
 
 The app uses the Windows default microphone and can record for up to two minutes per dictation. Use **… → General** to change the keyboard shortcut, interface language, appearance, Windows startup and the history folder.
 
+**… → General → Save history** controls whether finished dictations and audio file transcripts are saved as UTF-8 files. History starts enabled. Turning it off leaves past files available and lets you continue to insert or copy new text.
+
 ## Speech settings and audio files
 
-- **… → Panel and voice → Speech language** selects English or Russian for microphone and file transcription. Each language remembers its own start and stop phrases.
+- **… → Panel and voice → Languages…** opens the language catalog. Select a language and click **Download**, then choose the installed language under **Speech language**. The same choice applies to dictation and audio files. Some languages share a model, such as French and German.
+- **Open model file…** installs a compatible local `*.tzf.gz` file offline. QuillPulse verifies its size and checksum before installing it.
 - Voice activation starts off. Enable it in **Panel and voice** to start with **“Start dictation”** and finish with **“Stop dictation”** in English. You can edit both phrases and check them with **Test voice commands**. When enabled, the app listens for the start phrase locally even in the tray.
 - The panel supports size, transparency and font settings. Drag it to pin it. Hovering makes it fully opaque until the pointer leaves.
-- Use the paperclip on the panel or **Transcribe audio file…** in the tray. It accepts WAV, MP3, M4A, AAC, FLAC, OGG, OPUS, WMA and AIFF. The copy button copies the full transcription. Finished text is saved locally as UTF-8 by default.
+- Use the paperclip on the panel or **Transcribe audio file…** in the tray. It accepts WAV, MP3, M4A, AAC, FLAC, OGG, OPUS, WMA and AIFF. The copy button copies the full transcription.
 
 ## Build from source
 
@@ -50,4 +55,6 @@ To transcribe a mono, 16-bit, 16 kHz PCM WAV from the command line, run `python 
 
 ## Third-party components
 
-The ZIP and MSI bootstrapper obtains Python and Node.js from their official sites, PySide6 and PyAV from PyPI, and the TinyASR engine and model from a pinned revision. The [dependency manifest](release/dependencies.json) lists download URLs and SHA-256 hashes. Their licenses are available alongside the installed components under `runtime`. [TinyASR source revision](https://github.com/dkaraush/tinyasr/tree/39021c5372df3d311c9968583c60331e03ab097b)
+The first-run setup obtains Python and Node.js from their official sites and PySide6 and PyAV from PyPI. The ZIP and MSI include the TinyASR engine, base model, Silero VAD and their licenses under `assets`. See the [dependency manifest](release/dependencies.json) and the [pinned TinyASR source](https://github.com/dkaraush/tinyasr/tree/c2e03f26442ab2e4b9e14c3919a85eede2f86d84).
+
+Keep the installer or ZIP and a copy of `%LOCALAPPDATA%\VoiceInput\models` to back up your speech models. The bundled engine and base model work if the upstream GitHub repository becomes unavailable. Optional models come from the official Hugging Face repository and can also be installed from a saved copy. [TinyASR models](https://huggingface.co/TelegramMessenger/TinyASR)
